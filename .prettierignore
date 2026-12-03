@@ -1,0 +1,8 @@
+node_modules
+.next
+pnpm-lock.yaml
+coverage
+PLAN.md
+AGENTS.md
+mvp/
+.agents/
