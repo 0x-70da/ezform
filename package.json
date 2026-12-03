@@ -11,22 +11,31 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:check": "node scripts/check-database.mjs"
   },
   "dependencies": {
+    "drizzle-orm": "1.0.0-rc.6",
     "next": "16.5.0",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "1.0.0-rc.6",
     "oxlint": "^1.96.0",
     "prettier": "^3.10.2",
     "tailwindcss": "4.3.3",
     "typescript": "^7.0.2",
+    "vite": "8.4.1",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.4.2"

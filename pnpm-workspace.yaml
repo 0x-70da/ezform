@@ -1,2 +1,4 @@
 minimumReleaseAgeExclude:
   - prettier@3.10.2
+autoInstallPeers: false
+dedupePeerDependents: false
