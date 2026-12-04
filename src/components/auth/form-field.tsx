@@ -35,7 +35,7 @@ export function FormStatus({
   variant = "error",
 }: {
   children: string;
-  variant?: "error" | "success";
+  variant?: "error" | "info" | "success";
 }) {
   return (
     <p
@@ -43,7 +43,9 @@ export function FormStatus({
       className={
         variant === "error"
           ? "rounded-xl bg-rose-50 px-3.5 py-3 text-sm text-rose-800"
-          : "rounded-xl bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900"
+          : variant === "info"
+            ? "rounded-xl bg-slate-100 px-3.5 py-3 text-sm text-slate-800"
+            : "rounded-xl bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900"
       }
     >
       {children}

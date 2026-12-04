@@ -12,7 +12,7 @@ import { FormField, FormStatus, submitButtonClass } from "./form-field";
 export function RegisterForm() {
   const [status, setStatus] = useState<{
     message: string;
-    variant: "error" | "success";
+    variant: "error" | "info";
   } | null>(null);
   const form = useForm({
     resolver: zodResolver(signUpSchema),
@@ -44,8 +44,8 @@ export function RegisterForm() {
             }
           : {
               message:
-                "Your account is ready. Follow the verification link sent to your email before signing in.",
-              variant: "success",
+                "If an account can be created with these details, we'll send verification instructions. If you already have an account, please sign in.",
+              variant: "info",
             },
       );
     } catch {

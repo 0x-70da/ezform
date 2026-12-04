@@ -18,7 +18,7 @@ const endpointRateLimit = (max: number) => ({
 });
 
 function sendEmailInBackground(
-  type: "verification" | "password-reset",
+  type: "verification" | "password-reset" | "signup-attempt",
   recipient: string,
   url: string,
 ) {
@@ -48,6 +48,13 @@ export const auth = betterAuth({
     maxPasswordLength: 128,
     resetPasswordTokenExpiresIn: 30 * 60,
     revokeSessionsOnPasswordReset: true,
+    onExistingUserSignUp: async ({ user }) => {
+      sendEmailInBackground(
+        "signup-attempt",
+        user.email,
+        new URL("/login", env.BETTER_AUTH_URL).href,
+      );
+    },
     sendResetPassword: async ({ user, url }) => {
       sendEmailInBackground("password-reset", user.email, url);
     },

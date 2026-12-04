@@ -1,7 +1,7 @@
 export type CapturedAuthEmail = {
   recipient: string;
-  type: "verification" | "password-reset";
-  url: string;
+  type: "verification" | "password-reset" | "signup-attempt";
+  url?: string;
 };
 
 const testGlobal = globalThis as typeof globalThis & {
