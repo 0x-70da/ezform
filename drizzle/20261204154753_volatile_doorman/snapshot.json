@@ -1,0 +1,119 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a66c2856-5267-4985-8faa-9b3e9f46f981",
+  "prevIds": [
+    "e95c487b-5d68-4ae9-810f-9ad90e7733c2"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rate_limit",
+        "id"
+      ],
+      "writes": [
+        "s|col|public.rate_limit.id",
+        "n|col|public.rate_limit.id",
+        "e|col|public.rate_limit.id"
+      ],
+      "reads": [
+        "n|tbl|public.rate_limit",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_pk",
+      "statementTarget": [
+        "table",
+        "public",
+        "rate_limit"
+      ],
+      "writes": [
+        "s|pk|public.rate_limit"
+      ],
+      "reads": [
+        "n|tbl|public.rate_limit",
+        "n|sch|public",
+        "n|col|public.rate_limit.id"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.rate_limit.key"
+      ],
+      "sqlHash": "50110989458be038"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "rate_limit",
+        "rate_limit_key_unique"
+      ],
+      "writes": [
+        "s|idx|public.rate_limit_key_unique",
+        "n|idx|public.rate_limit_key_unique",
+        "e|idx|public.rate_limit_key_unique",
+        "n|rel|public.rate_limit_key_unique"
+      ],
+      "reads": [
+        "n|tbl|public.rate_limit",
+        "n|sch|public",
+        "n|col|public.rate_limit.key"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rate_limit",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rate_limit",
+        "name": "rate_limit_key_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "pks\u0000[\"public\",\"rate_limit\",\"rate_limit_pkey\"]",
+      "set": {
+        "columns": [
+          "id"
+        ]
+      }
+    }
+  ]
+}

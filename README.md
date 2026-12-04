@@ -11,8 +11,12 @@ FormFlow is a multi-tenant SaaS platform for building, publishing, and managing 
 - Oxlint
 - Prettier
 - Vitest
+- Playwright
 - PostgreSQL
 - Drizzle ORM and Drizzle Kit
+- Better Auth
+- React Hook Form and Zod
+- Resend for authentication email
 
 ## Prerequisites
 
@@ -47,10 +51,9 @@ The application is available at `http://localhost:3000` by default.
 ## Project Structure
 
 - `src/app/` - App Router pages, layouts, and route entry points
-- `src/components/` - reusable presentation components
-- `src/features/` - domain-oriented client features
+- `src/components/auth/` - reusable authentication and account UI
 - `src/server/` - server-only application modules and infrastructure
-- `src/lib/` - shared framework-safe utilities
+- `src/lib/` - shared client-safe validation and helpers
 - `mvp/` - sequential implementation scopes
 - `docs/` - architecture and decision records
 
@@ -64,12 +67,21 @@ Before changing the architecture or implementation scope, read `PLAN.md`, `AGENT
 
 Copy `.env.example` to `.env` for local development. Its credentials are local-only defaults; never reuse them outside a development machine. Start PostgreSQL with `docker compose up -d` and wait for the `postgres` service health check. `DATABASE_URL` is used by the application and Drizzle Kit.
 
+- Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`; set `BETTER_AUTH_URL` to the canonical app origin. Production requires HTTPS, a strong secret, `RESEND_API_KEY`, and `EMAIL_FROM`.
+- `pnpm dev` starts the Compose `postgres` service and waits for health before launching Next.js. `pnpm start` does not start Docker.
+- Apply tracked schema changes with `pnpm db:migrate` after confirming `DATABASE_URL` points to the intended local/test database.
 - `pnpm db:generate` - generate a reviewed SQL migration from the schema
 - `pnpm db:migrate` - apply pending migrations to the database in `DATABASE_URL`
 - `pnpm db:check` - run a safe connectivity check
+- `pnpm test:e2e` - run Chromium authentication journeys against the local PostgreSQL database using a protected, in-memory test email sink
+- `pnpm test:e2e:install` - install the Playwright Chromium browser
 
 Stop the database without removing its data using `docker compose down`. To intentionally reset local data, run `docker compose down --volumes`; this permanently deletes the named `formflow-postgres-data` volume. Do not run that command against a non-local environment.
 
-The database client is server-only. The foundational schema contains the Better Auth-compatible `user` table and the workspace tables needed by later milestones; authentication and workspace behavior remain out of scope. See [MVP-02](mvp/MVP-02.md) for schema and migration details.
+The database client is server-only. MVP-02 introduced the Better Auth-compatible `user` table and the workspace tables; MVP-03 adds authentication storage while leaving workspace behavior for later milestones. See [MVP-02](mvp/MVP-02.md) for the foundational schema and migration details.
+
+Authentication uses Better Auth with Drizzle-backed user, session, account, verification, and rate-limit tables. Verification and password-reset emails are sent by Resend in normal development/production; email links and tokens are never written to logs. The Playwright config enables a test-only in-memory sink and protects its local inbox endpoint with an ephemeral secret. Never enable that test mode in production.
+
+The authenticated `/account` page supports profile-name and password changes, email verification status, and listing/revoking other sessions. Account deletion is deferred until MVP-04 establishes safe workspace ownership rules. Workspace access control and workspace onboarding are also out of scope for this milestone.
 
 `updated_at` defaults to the current database time on insert and is refreshed by Drizzle on updates made through the application client; it is not a database trigger. Workspace owner deletion is restricted, while memberships are removed when their workspace or user is deleted. MVP-04 must keep `workspaces.owner_id` aligned with an `OWNER` membership.

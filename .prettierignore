@@ -2,7 +2,9 @@ node_modules
 .next
 pnpm-lock.yaml
 coverage
+test-results
 PLAN.md
 AGENTS.md
 mvp/
 .agents/
+drizzle/**/snapshot.json

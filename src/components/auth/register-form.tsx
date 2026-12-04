@@ -1,0 +1,118 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { authClient } from "@/lib/auth-client";
+import { getAuthErrorMessage } from "@/lib/auth-errors";
+import { signUpSchema } from "@/lib/auth-schemas";
+import { FormField, FormStatus, submitButtonClass } from "./form-field";
+
+export function RegisterForm() {
+  const [status, setStatus] = useState<{
+    message: string;
+    variant: "error" | "success";
+  } | null>(null);
+  const form = useForm({
+    resolver: zodResolver(signUpSchema),
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+    },
+  });
+
+  const register = form.handleSubmit(async ({ name, email, password }) => {
+    setStatus(null);
+    try {
+      const { error } = await authClient.signUp.email({
+        name,
+        email,
+        password,
+        callbackURL: `${window.location.origin}/verify-email?status=verified`,
+      });
+      setStatus(
+        error
+          ? {
+              message: getAuthErrorMessage(
+                error,
+                "We couldn't create your account. Check your details and try again.",
+              ),
+              variant: "error",
+            }
+          : {
+              message:
+                "Your account is ready. Follow the verification link sent to your email before signing in.",
+              variant: "success",
+            },
+      );
+    } catch {
+      setStatus({
+        message:
+          "We couldn't create your account. Check your details and try again.",
+        variant: "error",
+      });
+    }
+  });
+
+  return (
+    <form noValidate onSubmit={register} className="space-y-5">
+      <FormField
+        label="Full name"
+        type="text"
+        autoComplete="name"
+        maxLength={80}
+        required
+        {...form.register("name")}
+        error={form.formState.errors.name?.message}
+      />
+      <FormField
+        label="Email"
+        type="email"
+        autoComplete="email"
+        required
+        {...form.register("email")}
+        error={form.formState.errors.email?.message}
+      />
+      <FormField
+        label="Password"
+        type="password"
+        autoComplete="new-password"
+        minLength={12}
+        maxLength={128}
+        required
+        {...form.register("password")}
+        error={form.formState.errors.password?.message}
+      />
+      <FormField
+        label="Confirm password"
+        type="password"
+        autoComplete="new-password"
+        required
+        {...form.register("confirmPassword")}
+        error={form.formState.errors.confirmPassword?.message}
+      />
+      {status ? (
+        <FormStatus variant={status.variant}>{status.message}</FormStatus>
+      ) : null}
+      <button
+        type="submit"
+        disabled={form.formState.isSubmitting}
+        className={submitButtonClass}
+      >
+        {form.formState.isSubmitting ? "Creating account…" : "Create account"}
+      </button>
+      <p className="text-center text-sm text-slate-600">
+        Already have an account?{" "}
+        <Link
+          href="/login"
+          className="font-medium text-emerald-800 underline-offset-4 hover:underline"
+        >
+          Sign in
+        </Link>
+      </p>
+    </form>
+  );
+}

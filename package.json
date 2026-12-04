@@ -4,12 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/ensure-postgres.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:generate": "drizzle-kit generate",
@@ -17,13 +20,20 @@
     "db:check": "node scripts/check-database.mjs"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.29",
+    "@hookform/resolvers": "^7.0.10",
+    "better-auth": "1.7.29",
     "drizzle-orm": "1.0.0-rc.6",
     "next": "16.5.0",
     "pg": "^8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.92.0",
+    "resend": "^6.41.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",

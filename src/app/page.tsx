@@ -1,4 +1,5 @@
 import { welcomeDescription } from "@/lib/welcome";
+import Link from "next/link";
 
 export default function Home() {
   return (
@@ -17,9 +18,20 @@ export default function Home() {
               FormFlow
             </span>
           </div>
-          <span className="rounded-full border border-slate-300/70 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-600">
-            MVP foundation
-          </span>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/login"
+              className="text-sm font-medium text-slate-700 hover:text-slate-950"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/register"
+              className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800"
+            >
+              Create account
+            </Link>
+          </div>
         </header>
 
         <div className="flex flex-1 items-center py-16">
