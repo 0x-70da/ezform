@@ -1,5 +1,8 @@
 import { welcomeDescription } from "@/lib/welcome";
 import Link from "next/link";
+import { Suspense } from "react";
+import { UserRound } from "lucide-react";
+import { getSession } from "@/server/auth/session";
 
 export default function Home() {
   return (
@@ -18,20 +21,13 @@ export default function Home() {
               FormFlow
             </span>
           </div>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/login"
-              className="text-sm font-medium text-slate-700 hover:text-slate-950"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/register"
-              className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800"
-            >
-              Create account
-            </Link>
-          </div>
+          <Suspense
+            fallback={
+              <div className="size-10 rounded-full" aria-hidden="true" />
+            }
+          >
+            <HomeHeaderActions />
+          </Suspense>
         </header>
 
         <div className="flex flex-1 items-center py-16">
@@ -64,5 +60,39 @@ export default function Home() {
         </div>
       </section>
     </main>
+  );
+}
+
+async function HomeHeaderActions() {
+  const session = await getSession();
+
+  if (session) {
+    return (
+      <Link
+        href="/account"
+        aria-label="Account settings"
+        title="Account settings"
+        className="grid size-10 place-items-center rounded-full border border-slate-300 bg-white text-slate-700 transition hover:border-emerald-700 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+      >
+        <UserRound size={20} aria-hidden="true" />
+      </Link>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-3">
+      <Link
+        href="/login"
+        className="text-sm font-medium text-slate-700 hover:text-slate-950"
+      >
+        Sign in
+      </Link>
+      <Link
+        href="/register"
+        className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800"
+      >
+        Create account
+      </Link>
+    </div>
   );
 }

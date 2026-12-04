@@ -154,7 +154,6 @@ export function ChangePasswordForm() {
 }
 
 export function SignOutButton() {
-  const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -162,15 +161,12 @@ export function SignOutButton() {
     setIsSigningOut(true);
     setError(null);
     try {
-      const { error: signOutError } = await authClient.signOut({
-        fetchOptions: {
-          onSuccess: () => router.replace("/login"),
-        },
-      });
+      const { error: signOutError } = await authClient.signOut();
       if (signOutError) {
         setError("We couldn't sign you out. Try again.");
         return;
       }
+      window.location.replace("/login");
     } catch {
       setError("We couldn't sign you out. Try again.");
     } finally {

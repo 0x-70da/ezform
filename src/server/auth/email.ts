@@ -3,7 +3,7 @@ import { Resend } from "resend";
 import { getServerEnv } from "../env";
 import { captureAuthEmail } from "./test-email-store";
 
-type AuthEmailType = "verification" | "password-reset";
+type AuthEmailType = "verification" | "password-reset" | "signup-attempt";
 
 const emailContent: Record<
   AuthEmailType,
@@ -18,6 +18,11 @@ const emailContent: Record<
     subject: "Reset your FormFlow password",
     title: "Reset your password",
     action: "Choose a new password",
+  },
+  "signup-attempt": {
+    subject: "FormFlow sign-up attempt",
+    title: "Someone tried to sign up with your email",
+    action: "Sign in to your account",
   },
 };
 
@@ -38,7 +43,7 @@ function escapeHtml(value: string) {
 export async function sendAuthEmail(
   type: AuthEmailType,
   recipient: string,
-  url: string,
+  url?: string,
 ) {
   const env = getServerEnv();
 
@@ -54,14 +59,30 @@ export async function sendAuthEmail(
   }
 
   const content = emailContent[type];
-  const safeUrl = escapeHtml(url);
+  const safeUrl = url ? escapeHtml(url) : undefined;
+  const actionLink = safeUrl
+    ? `<p><a href="${safeUrl}" style="display:inline-block;padding:12px 18px;background:#047857;color:#fff;text-decoration:none;border-radius:8px">${content.action}</a></p>`
+    : "";
+  const textLink = url ? `\n\nOpen this link to continue: ${url}` : "";
+  const message =
+    type === "signup-attempt"
+      ? "If you already have a FormFlow account, sign in or reset your password. If this wasn't you, you can safely ignore this email."
+      : "Use the button below to continue to FormFlow. If you did not request this, you can ignore this email.";
+  const htmlMessage =
+    type === "signup-attempt"
+      ? "If you already have a FormFlow account, sign in or reset your password. If this wasn't you, you can safely ignore this email."
+      : "Use the button below to continue to FormFlow.";
+  const htmlFooter =
+    type === "signup-attempt"
+      ? ""
+      : "<p>If you did not request this, you can ignore this email.</p>";
   const resend = new Resend(env.RESEND_API_KEY);
   const { data, error } = await resend.emails.send({
     from: env.EMAIL_FROM,
     to: [recipient],
     subject: content.subject,
-    text: `${content.title}\n\nOpen this link to continue: ${url}\n\nIf you did not request this, you can ignore this email.`,
-    html: `<main style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a"><h1 style="font-size:24px">${content.title}</h1><p>Use the button below to continue to FormFlow.</p><p><a href="${safeUrl}" style="display:inline-block;padding:12px 18px;background:#047857;color:#fff;text-decoration:none;border-radius:8px">${content.action}</a></p><p>If you did not request this, you can ignore this email.</p></main>`,
+    text: `${content.title}\n\n${message}${textLink}`,
+    html: `<main style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a"><h1 style="font-size:24px">${content.title}</h1><p>${htmlMessage}</p>${actionLink}${htmlFooter}</main>`,
   });
 
   if (error || !data) {

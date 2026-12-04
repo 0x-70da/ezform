@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 
+export const instant = false;
+
 type ResetPasswordPageProps = {
   searchParams: Promise<{ token?: string }>;
 };
