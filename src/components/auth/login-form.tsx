@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,7 +10,6 @@ import { signInSchema } from "@/lib/auth-schemas";
 import { FormField, FormStatus, submitButtonClass } from "./form-field";
 
 export function LoginForm() {
-  const router = useRouter();
   const [isResending, setIsResending] = useState(false);
   const [status, setStatus] = useState<{
     message: string;
@@ -36,7 +34,7 @@ export function LoginForm() {
         });
         return;
       }
-      router.replace("/account");
+      window.location.replace("/account");
     } catch {
       setStatus({
         message: "We couldn't reach the sign-in service. Try again.",

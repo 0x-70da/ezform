@@ -72,9 +72,10 @@ async function registerAndVerify(
 
   const verificationUrl = await waitForEmailUrl(request, email, "verification");
   await page.goto(verificationUrl);
+  await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
   await expect(
-    page.getByRole("heading", { name: "Email verified" }),
-  ).toBeVisible();
+    page.getByRole("link", { name: "Account settings" }),
+  ).toHaveAttribute("href", "/account");
 }
 
 test("registers, verifies, signs out, and signs back in", async ({
@@ -95,6 +96,7 @@ test("registers, verifies, signs out, and signs back in", async ({
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/account$/, { timeout: 30_000 });
   await expect(
     page.getByRole("heading", { name: "Account settings" }),
   ).toBeVisible();
@@ -109,6 +111,17 @@ test("registers, verifies, signs out, and signs back in", async ({
   await expect(
     page.getByRole("link", { name: "Create account", exact: true }),
   ).toHaveCount(0);
+
+  for (const authPage of [
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password?token=invalid",
+    "/verify-email",
+  ]) {
+    await page.goto(authPage);
+    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+  }
 });
 
 test("notifies an existing account without exposing it in the sign-up response", async ({
@@ -117,6 +130,10 @@ test("notifies an existing account without exposing it in the sign-up response",
 }) => {
   const email = `duplicate-${randomUUID()}@example.test`;
   await registerAndVerify(page, request, email);
+
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/, { timeout: 30_000 });
 
   await page.goto("/register");
   await page.getByLabel("Full name").fill("Another Name");
@@ -151,6 +168,10 @@ test("validates signup input and completes a password reset", async ({
 
   const email = `reset-${randomUUID()}@example.test`;
   await registerAndVerify(page, request, email);
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/, { timeout: 30_000 });
+
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);

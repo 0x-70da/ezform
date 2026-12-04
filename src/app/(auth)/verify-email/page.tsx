@@ -3,6 +3,8 @@ import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { VerificationForm } from "@/components/auth/verification-form";
 
+export const instant = false;
+
 type VerifyEmailPageProps = {
   searchParams: Promise<{ status?: string }>;
 };

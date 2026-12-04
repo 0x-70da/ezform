@@ -2,6 +2,8 @@ import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "@/components/auth/login-form";
 
+export const instant = false;
+
 export default function LoginPage() {
   return (
     <AuthShell

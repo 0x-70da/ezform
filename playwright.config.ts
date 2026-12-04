@@ -38,6 +38,7 @@ export default defineConfig({
       BETTER_AUTH_SECRET: authSecret,
       AUTH_EMAIL_TEST_MODE: "true",
       AUTH_TEST_EMAIL_SECRET: testEmailSecret,
+      NEXT_DIST_DIR: ".next-e2e",
       NODE_ENV: "development",
     },
   },
