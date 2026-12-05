@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { requireSession } from "@/server/auth/session";
 import { auth } from "@/server/auth";
 import {
@@ -49,7 +50,15 @@ async function AccountSettings() {
               Account settings
             </h1>
           </div>
-          <SignOutButton />
+          <div className="flex items-center gap-3">
+            <Link
+              href="/workspaces"
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:border-emerald-700"
+            >
+              Manage workspaces
+            </Link>
+            <SignOutButton />
+          </div>
         </header>
 
         <div className="grid gap-6">
@@ -109,8 +118,9 @@ async function AccountSettings() {
           <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
             <h2 className="text-lg font-semibold">Account deletion</h2>
             <p className="mt-2 text-sm leading-6 text-amber-950">
-              Account deletion is deferred until MVP-04 defines safe workspace
-              ownership transfer and deletion rules.
+              Account deletion is not available. Transfer workspace ownership
+              and resolve workspace data before any future account deletion
+              flow.
             </p>
           </section>
         </div>

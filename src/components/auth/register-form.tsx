@@ -7,9 +7,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 import { signUpSchema } from "@/lib/auth-schemas";
+import { getInvitationCallback } from "@/lib/workspace-invitation";
 import { FormField, FormStatus, submitButtonClass } from "./form-field";
 
-export function RegisterForm() {
+export function RegisterForm({
+  callbackURL = "/account",
+}: {
+  callbackURL?: string;
+}) {
   const [status, setStatus] = useState<{
     message: string;
     variant: "error" | "info";
@@ -27,11 +32,15 @@ export function RegisterForm() {
   const register = form.handleSubmit(async ({ name, email, password }) => {
     setStatus(null);
     try {
+      const destination = getInvitationCallback(callbackURL);
+      const afterVerification = destination.startsWith("/invitations/accept")
+        ? destination
+        : "/verify-email?status=verified";
       const { error } = await authClient.signUp.email({
         name,
         email,
         password,
-        callbackURL: `${window.location.origin}/verify-email?status=verified`,
+        callbackURL: `${window.location.origin}${afterVerification}`,
       });
       setStatus(
         error
@@ -107,7 +116,11 @@ export function RegisterForm() {
       <p className="text-center text-sm text-slate-600">
         Already have an account?{" "}
         <Link
-          href="/login"
+          href={
+            getInvitationCallback(callbackURL).startsWith("/invitations/accept")
+              ? `/login?callbackURL=${encodeURIComponent(getInvitationCallback(callbackURL))}`
+              : "/login"
+          }
           className="font-medium text-emerald-800 underline-offset-4 hover:underline"
         >
           Sign in

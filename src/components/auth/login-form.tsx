@@ -7,9 +7,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 import { signInSchema } from "@/lib/auth-schemas";
+import { getInvitationCallback } from "@/lib/workspace-invitation";
 import { FormField, FormStatus, submitButtonClass } from "./form-field";
 
-export function LoginForm() {
+export function LoginForm({
+  callbackURL = "/account",
+}: {
+  callbackURL?: string;
+}) {
   const [isResending, setIsResending] = useState(false);
   const [status, setStatus] = useState<{
     message: string;
@@ -23,7 +28,11 @@ export function LoginForm() {
   const signIn = form.handleSubmit(async ({ email, password }) => {
     setStatus(null);
     try {
-      const { error } = await authClient.signIn.email({ email, password });
+      const { error } = await authClient.signIn.email({
+        email,
+        password,
+        callbackURL: `${window.location.origin}${getInvitationCallback(callbackURL)}`,
+      });
       if (error) {
         setStatus({
           message: getAuthErrorMessage(
@@ -34,7 +43,7 @@ export function LoginForm() {
         });
         return;
       }
-      window.location.replace("/account");
+      window.location.replace(getInvitationCallback(callbackURL));
     } catch {
       setStatus({
         message: "We couldn't reach the sign-in service. Try again.",

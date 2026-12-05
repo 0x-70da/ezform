@@ -10,7 +10,11 @@ const password = "FormFlow-strong-password-2026";
 const testEmailSecret = process.env.AUTH_TEST_EMAIL_SECRET;
 type TestEmail = {
   recipient: string;
-  type: "verification" | "password-reset" | "signup-attempt";
+  type:
+    | "verification"
+    | "password-reset"
+    | "signup-attempt"
+    | "workspace-invitation";
   url?: string;
 };
 

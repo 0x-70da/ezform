@@ -5,6 +5,7 @@ import { db } from "../db/client";
 import { account, rateLimit, session, verification } from "../db/schema/auth";
 import { user } from "../db/schema/users";
 import { getServerEnv } from "../env";
+import { ensureDefaultWorkspace } from "../modules/workspaces/workspace.service";
 import { sendAuthEmail } from "./email";
 
 const env = getServerEnv();
@@ -66,6 +67,15 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
       sendEmailInBackground("verification", user.email, url);
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (createdUser) => {
+          await ensureDefaultWorkspace(createdUser.id);
+        },
+      },
     },
   },
   user: {

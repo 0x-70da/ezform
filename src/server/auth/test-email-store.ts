@@ -1,6 +1,10 @@
 export type CapturedAuthEmail = {
   recipient: string;
-  type: "verification" | "password-reset" | "signup-attempt";
+  type:
+    | "verification"
+    | "password-reset"
+    | "signup-attempt"
+    | "workspace-invitation";
   url?: string;
 };
 
