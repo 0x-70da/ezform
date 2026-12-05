@@ -174,6 +174,10 @@ test("accepts a verified email invitation and enforces member role in the UI", a
   await page.getByLabel("Email address").fill(memberEmail);
   await page.getByLabel("Invited role").selectOption("EDITOR");
   await page.getByRole("button", { name: "Send invite" }).click();
+  await expect(page).toHaveURL(
+    new URL(`/workspaces/${workspaceId}?notice=invitation-sent`, page.url())
+      .href,
+  );
   await expect(
     page.getByText("Invitation sent.", { exact: true }),
   ).toBeVisible();
