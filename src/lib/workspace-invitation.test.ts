@@ -10,10 +10,15 @@ describe("invitation callback", () => {
   });
 
   it("rejects external URLs, unrelated paths, and malformed tokens", () => {
-    expect(getInvitationCallback("https://evil.example/")).toBe("/account");
-    expect(getInvitationCallback("/account?token=anything")).toBe("/account");
+    expect(getInvitationCallback("https://evil.example/")).toBe("/dashboard");
+    expect(getInvitationCallback("/account?token=anything")).toBe("/dashboard");
     expect(
       getInvitationCallback(`/invitations/accept?token=${"z".repeat(64)}`),
-    ).toBe("/account");
+    ).toBe("/dashboard");
+  });
+
+  it("falls back to the dashboard when no callback is provided", () => {
+    expect(getInvitationCallback(undefined)).toBe("/dashboard");
+    expect(getInvitationCallback("")).toBe("/dashboard");
   });
 });

@@ -1,7 +1,6 @@
 import { welcomeDescription } from "@/lib/welcome";
 import Link from "next/link";
 import { Suspense } from "react";
-import { UserRound } from "lucide-react";
 import { getSession } from "@/server/auth/session";
 
 export default function Home() {
@@ -69,12 +68,10 @@ async function HomeHeaderActions() {
   if (session) {
     return (
       <Link
-        href="/account"
-        aria-label="Account settings"
-        title="Account settings"
-        className="grid size-10 place-items-center rounded-full border border-slate-300 bg-white text-slate-700 transition hover:border-emerald-700 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+        href="/dashboard"
+        className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
       >
-        <UserRound size={20} aria-hidden="true" />
+        Open dashboard
       </Link>
     );
   }

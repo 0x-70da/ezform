@@ -1,79 +1,6 @@
 import { randomUUID } from "node:crypto";
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
-
-const password = "FormFlow-strong-password-2026";
-const testEmailSecret = process.env.AUTH_TEST_EMAIL_SECRET;
-type TestEmail = {
-  recipient: string;
-  type:
-    | "verification"
-    | "password-reset"
-    | "signup-attempt"
-    | "workspace-invitation";
-  url?: string;
-};
-
-async function getCapturedEmails(
-  request: APIRequestContext,
-  recipient: string,
-) {
-  const response = await request.get(
-    `/api/test/email?recipient=${encodeURIComponent(recipient)}`,
-    { headers: { "x-auth-test-secret": testEmailSecret ?? "" } },
-  );
-  if (!response.ok()) {
-    throw new Error(`Test email endpoint returned HTTP ${response.status()}.`);
-  }
-  const result = (await response.json()) as { emails: TestEmail[] };
-  return result.emails;
-}
-
-async function waitForEmailUrl(
-  request: APIRequestContext,
-  recipient: string,
-  type: TestEmail["type"],
-) {
-  let url: string | undefined;
-  await expect
-    .poll(
-      async () => {
-        const emails = await getCapturedEmails(request, recipient);
-        url = emails.find((email) => email.type === type)?.url;
-        return url;
-      },
-      { timeout: 15_000 },
-    )
-    .toBeTruthy();
-  if (!url) {
-    throw new Error(`No ${type} email was captured.`);
-  }
-  return url;
-}
-
-async function registerAndVerify(
-  page: Page,
-  request: APIRequestContext,
-  email: string,
-) {
-  await page.goto("/register");
-  await page.getByLabel("Full name").fill("Workspace Owner");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("form").getByRole("status")).toContainText(
-    "verification instructions",
-    { timeout: 30_000 },
-  );
-  const verificationUrl = await waitForEmailUrl(request, email, "verification");
-  await page.goto(verificationUrl);
-  await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
-}
+import { expect, test } from "@playwright/test";
+import { password, registerAndVerify, waitForEmailUrl } from "./helpers";
 
 test("provisions, creates, switches, renames, and deletes owned workspaces", async ({
   page,
@@ -86,7 +13,9 @@ test("provisions, creates, switches, renames, and deletes owned workspaces", asy
   await expect(
     page.getByRole("heading", { name: "Your workspaces" }),
   ).toBeVisible();
-  await expect(page.getByText("My workspace", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("My workspace", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Open workspace" }).click();
   await expect(
     page.getByRole("heading", { name: "My workspace" }),
@@ -108,7 +37,7 @@ test("provisions, creates, switches, renames, and deletes owned workspaces", asy
 
   await page.goto("/workspaces");
   await expect(
-    page.getByText("Product Research", { exact: true }),
+    page.getByRole("main").getByText("Product Research", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Switch workspace" }).click();
   await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]+(?:\?.*)?$/);
@@ -268,7 +197,7 @@ test("accepts a verified email invitation and enforces member role in the UI", a
       inviteePage.getByRole("heading", { name: "Your workspaces" }),
     ).toBeVisible();
     await expect(
-      inviteePage.getByText("My workspace", { exact: true }),
+      inviteePage.getByRole("main").getByText("My workspace", { exact: true }),
     ).toBeVisible();
   } finally {
     await inviteeContext.close();

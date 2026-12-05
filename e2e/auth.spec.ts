@@ -1,86 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
 import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
-
-const password = "FormFlow-strong-password-2026";
-const testEmailSecret = process.env.AUTH_TEST_EMAIL_SECRET;
-type TestEmail = {
-  recipient: string;
-  type:
-    | "verification"
-    | "password-reset"
-    | "signup-attempt"
-    | "workspace-invitation";
-  url?: string;
-};
-
-async function getCapturedEmails(
-  request: APIRequestContext,
-  recipient: string,
-) {
-  const response = await request.get(
-    `/api/test/email?recipient=${encodeURIComponent(recipient)}`,
-    { headers: { "x-auth-test-secret": testEmailSecret ?? "" } },
-  );
-  if (!response.ok()) {
-    throw new Error(
-      `The test email endpoint returned HTTP ${response.status()} (test secret configured: ${Boolean(testEmailSecret)}).`,
-    );
-  }
-  const result = (await response.json()) as { emails: TestEmail[] };
-  return result.emails;
-}
-
-async function waitForEmailUrl(
-  request: APIRequestContext,
-  recipient: string,
-  type: "verification" | "password-reset",
-) {
-  let url: string | undefined;
-  await expect
-    .poll(
-      async () => {
-        const emails = await getCapturedEmails(request, recipient);
-        url = emails.find((email) => email.type === type)?.url;
-        return url;
-      },
-      { timeout: 10_000 },
-    )
-    .toBeTruthy();
-
-  if (!url) {
-    throw new Error("The expected authentication email was not captured.");
-  }
-  return url;
-}
-
-async function registerAndVerify(
-  page: Page,
-  request: APIRequestContext,
-  email: string,
-) {
-  await page.goto("/register");
-  await page.getByLabel("Full name").fill("FormFlow E2E User");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("form").getByRole("status")).toContainText(
-    "verification instructions",
-    { timeout: 30_000 },
-  );
-
-  const verificationUrl = await waitForEmailUrl(request, email, "verification");
-  await page.goto(verificationUrl);
-  await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
-  await expect(
-    page.getByRole("link", { name: "Account settings" }),
-  ).toHaveAttribute("href", "/account");
-}
+  getCapturedEmails,
+  password,
+  registerAndVerify,
+  waitForEmailUrl,
+} from "./helpers";
 
 test("registers, verifies, signs out, and signs back in", async ({
   page,
@@ -100,15 +25,15 @@ test("registers, verifies, signs out, and signs back in", async ({
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/account$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
   await expect(
-    page.getByRole("heading", { name: "Account settings" }),
+    page.getByRole("heading", { name: /welcome back/i }),
   ).toBeVisible();
 
   await page.goto("/");
   await expect(
-    page.getByRole("link", { name: "Account settings" }),
-  ).toHaveAttribute("href", "/account");
+    page.getByRole("link", { name: "Open dashboard" }),
+  ).toHaveAttribute("href", "/dashboard");
   await expect(
     page.getByRole("link", { name: "Sign in", exact: true }),
   ).toHaveCount(0);
@@ -124,7 +49,7 @@ test("registers, verifies, signs out, and signs back in", async ({
     "/verify-email",
   ]) {
     await page.goto(authPage);
-    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
   }
 });
 
@@ -180,7 +105,8 @@ test("validates signup input and completes a password reset", async ({
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/, { timeout: 30_000 });
 
@@ -208,6 +134,8 @@ test("validates signup input and completes a password reset", async ({
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("New-FormFlow-password-2026");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+  await page.goto("/account");
   await expect(
     page.getByRole("heading", { name: "Account settings" }),
   ).toBeVisible();

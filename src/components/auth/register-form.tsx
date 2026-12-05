@@ -11,7 +11,7 @@ import { getInvitationCallback } from "@/lib/workspace-invitation";
 import { FormField, FormStatus, submitButtonClass } from "./form-field";
 
 export function RegisterForm({
-  callbackURL = "/account",
+  callbackURL = "/dashboard",
 }: {
   callbackURL?: string;
 }) {
