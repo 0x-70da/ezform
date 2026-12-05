@@ -1,15 +1,66 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 import { changePasswordSchema, updateProfileSchema } from "@/lib/auth-schemas";
-import { FormField, FormStatus, submitButtonClass } from "./form-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type Status = { message: string; variant: "error" | "success" };
+
+function Field({
+  id,
+  label,
+  error,
+  ...props
+}: ComponentProps<typeof Input> & {
+  id: string;
+  label: string;
+  error?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        {...props}
+      />
+      {error ? (
+        <p id={`${id}-error`} className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function StatusMessage({
+  variant,
+  children,
+}: {
+  variant: Status["variant"];
+  children: string;
+}) {
+  return (
+    <p
+      role="status"
+      className={
+        variant === "error"
+          ? "rounded-lg border border-destructive/20 bg-destructive/10 px-3.5 py-3 text-sm text-destructive"
+          : "rounded-lg border border-primary/20 bg-accent px-3.5 py-3 text-sm text-accent-foreground"
+      }
+    >
+      {children}
+    </p>
+  );
+}
 
 export function ProfileForm({ name }: { name: string }) {
   const router = useRouter();
@@ -45,24 +96,21 @@ export function ProfileForm({ name }: { name: string }) {
 
   return (
     <form noValidate onSubmit={updateProfile} className="space-y-4">
-      <FormField
+      <Field
+        id="profile-name"
         label="Full name"
         autoComplete="name"
         maxLength={80}
         required
-        {...form.register("name")}
         error={form.formState.errors.name?.message}
+        {...form.register("name")}
       />
       {status ? (
-        <FormStatus variant={status.variant}>{status.message}</FormStatus>
+        <StatusMessage variant={status.variant}>{status.message}</StatusMessage>
       ) : null}
-      <button
-        type="submit"
-        disabled={form.formState.isSubmitting}
-        className={submitButtonClass}
-      >
+      <Button type="submit" disabled={form.formState.isSubmitting}>
         {form.formState.isSubmitting ? "Saving…" : "Save profile"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -113,42 +161,41 @@ export function ChangePasswordForm() {
 
   return (
     <form noValidate onSubmit={changePassword} className="space-y-4">
-      <FormField
+      <Field
+        id="current-password"
         label="Current password"
         type="password"
         autoComplete="current-password"
         required
-        {...form.register("currentPassword")}
         error={form.formState.errors.currentPassword?.message}
+        {...form.register("currentPassword")}
       />
-      <FormField
+      <Field
+        id="new-password"
         label="New password"
         type="password"
         autoComplete="new-password"
         minLength={12}
         maxLength={128}
         required
-        {...form.register("newPassword")}
         error={form.formState.errors.newPassword?.message}
+        {...form.register("newPassword")}
       />
-      <FormField
+      <Field
+        id="confirm-new-password"
         label="Confirm new password"
         type="password"
         autoComplete="new-password"
         required
-        {...form.register("confirmPassword")}
         error={form.formState.errors.confirmPassword?.message}
+        {...form.register("confirmPassword")}
       />
       {status ? (
-        <FormStatus variant={status.variant}>{status.message}</FormStatus>
+        <StatusMessage variant={status.variant}>{status.message}</StatusMessage>
       ) : null}
-      <button
-        type="submit"
-        disabled={form.formState.isSubmitting}
-        className={submitButtonClass}
-      >
+      <Button type="submit" disabled={form.formState.isSubmitting}>
         {form.formState.isSubmitting ? "Updating…" : "Change password"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -176,15 +223,15 @@ export function SignOutButton() {
 
   return (
     <div className="space-y-2">
-      {error ? <FormStatus>{error}</FormStatus> : null}
-      <button
+      {error ? <StatusMessage variant="error">{error}</StatusMessage> : null}
+      <Button
         type="button"
+        variant="outline"
         onClick={signOut}
         disabled={isSigningOut}
-        className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60"
       >
         {isSigningOut ? "Signing out…" : "Sign out"}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -237,15 +284,15 @@ export function SessionManager({
 
   return (
     <div className="space-y-4">
-      <ul className="divide-y divide-slate-200">
+      <ul className="divide-y divide-border">
         {sessions.map((session) => (
           <li key={session.id} className="py-3 first:pt-0 last:pb-0">
-            <p className="text-sm font-medium text-slate-900">
+            <p className="text-sm font-medium text-foreground">
               {session.id === currentSessionId
                 ? "This session"
                 : "Other session"}
             </p>
-            <p className="mt-1 break-words text-xs leading-5 text-slate-600">
+            <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
               {session.userAgent ?? "Device details unavailable"} · Signed in{" "}
               {new Date(session.createdAt).toLocaleString()}
             </p>
@@ -253,19 +300,19 @@ export function SessionManager({
         ))}
       </ul>
       {sessions.some((session) => session.id !== currentSessionId) ? (
-        <button
+        <Button
           type="button"
+          variant="outline"
           onClick={revokeOtherSessions}
           disabled={isRevoking}
-          className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60"
         >
           {isRevoking
             ? "Signing out other sessions…"
             : "Sign out other sessions"}
-        </button>
+        </Button>
       ) : null}
       {status ? (
-        <FormStatus variant={status.variant}>{status.message}</FormStatus>
+        <StatusMessage variant={status.variant}>{status.message}</StatusMessage>
       ) : null}
     </div>
   );

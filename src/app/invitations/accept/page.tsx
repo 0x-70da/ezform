@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getSession } from "@/server/auth/session";
 import { getWorkspaceInvitation } from "@/server/modules/workspaces/workspace.service";
 import { invitationTokenSchema } from "@/server/modules/workspaces/workspace.schemas";
-import { acceptInvitationAction } from "@/app/workspaces/actions";
+import { acceptInvitationAction } from "@/app/(dashboard)/workspaces/actions";
 
 export const instant = false;
 

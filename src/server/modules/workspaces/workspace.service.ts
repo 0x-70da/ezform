@@ -54,6 +54,16 @@ export type WorkspaceSummary = {
   role: WorkspaceRole;
 };
 
+export type WorkspaceOverview = {
+  id: string;
+  name: string;
+  slug: string;
+  role: WorkspaceRole;
+  memberCount: number;
+  pendingInvitationCount: number | null;
+  createdAt: Date;
+};
+
 function assertOwnerInvariant(
   workspaceId: string,
   ownerId: string,
@@ -98,6 +108,7 @@ async function authorizeWorkspace(
       name: workspaces.name,
       slug: workspaces.slug,
       role: workspaceMembers.role,
+      createdAt: workspaces.createdAt,
     })
     .from(workspaces)
     .innerJoin(
@@ -252,8 +263,13 @@ export async function ensureDefaultWorkspace(userId: string) {
   });
 }
 
-export async function listUserWorkspaces(userId: string) {
-  await ensureDefaultWorkspace(userId);
+/**
+ * Read-only membership lookup. Never provisions a workspace, so it is safe to
+ * use on request paths that must not write.
+ */
+export async function listUserWorkspaceSummaries(
+  userId: string,
+): Promise<WorkspaceSummary[]> {
   const memberships = await db
     .select({
       id: workspaces.id,
@@ -264,7 +280,8 @@ export async function listUserWorkspaces(userId: string) {
     })
     .from(workspaceMembers)
     .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
-    .where(eq(workspaceMembers.userId, userId));
+    .where(eq(workspaceMembers.userId, userId))
+    .orderBy(workspaces.name, workspaces.id);
 
   for (const workspace of memberships) {
     const owners = await getOwnerMemberships(db, workspace.id);
@@ -272,6 +289,57 @@ export async function listUserWorkspaces(userId: string) {
   }
 
   return memberships.map(({ ownerId: _ownerId, ...workspace }) => workspace);
+}
+
+export async function listUserWorkspaces(userId: string) {
+  let memberships = await listUserWorkspaceSummaries(userId);
+
+  if (memberships.length === 0) {
+    await ensureDefaultWorkspace(userId);
+    memberships = await listUserWorkspaceSummaries(userId);
+  }
+
+  return memberships;
+}
+
+export async function getWorkspaceOverview(
+  userId: string,
+  workspaceId: string,
+): Promise<WorkspaceOverview> {
+  const workspace = await authorizeWorkspace(db, userId, workspaceId);
+
+  const [memberCount] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(workspaceMembers)
+    .where(eq(workspaceMembers.workspaceId, workspaceId));
+
+  const canSeeInvitations =
+    workspace.role === "OWNER" || workspace.role === "ADMIN";
+  let pendingInvitationCount: number | null = null;
+
+  if (canSeeInvitations) {
+    const [invitationCount] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(workspaceInvitations)
+      .where(
+        and(
+          eq(workspaceInvitations.workspaceId, workspaceId),
+          isNull(workspaceInvitations.acceptedAt),
+          isNull(workspaceInvitations.revokedAt),
+        ),
+      );
+    pendingInvitationCount = invitationCount?.count ?? 0;
+  }
+
+  return {
+    id: workspace.id,
+    name: workspace.name,
+    slug: workspace.slug,
+    role: workspace.role,
+    memberCount: memberCount?.count ?? 0,
+    pendingInvitationCount,
+    createdAt: workspace.createdAt,
+  };
 }
 
 export async function getWorkspaceDetails(userId: string, workspaceId: string) {

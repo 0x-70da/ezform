@@ -21,6 +21,10 @@ import {
   updateWorkspaceName,
 } from "@/server/modules/workspaces/workspace.service";
 import {
+  ACTIVE_WORKSPACE_COOKIE,
+  activeWorkspaceCookieOptions,
+} from "@/server/modules/workspaces/workspace-cookie";
+import {
   invitationTokenSchema,
   workspaceIdSchema,
   workspaceInviteSchema,
@@ -28,7 +32,6 @@ import {
   workspaceNameSchema,
 } from "@/server/modules/workspaces/workspace.schemas";
 
-const activeWorkspaceCookie = "formflow_active_workspace";
 const workspaceIdInput = z.object({ workspaceId: workspaceIdSchema });
 
 function field(formData: FormData, key: string) {
@@ -51,13 +54,11 @@ function refreshWorkspace(workspaceId: string) {
 
 async function saveActiveWorkspace(workspaceId: string) {
   const cookieStore = await cookies();
-  cookieStore.set(activeWorkspaceCookie, workspaceId, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
+  cookieStore.set(
+    ACTIVE_WORKSPACE_COOKIE,
+    workspaceId,
+    activeWorkspaceCookieOptions,
+  );
 }
 
 export async function createWorkspaceAction(formData: FormData) {
@@ -94,6 +95,25 @@ export async function selectWorkspaceAction(formData: FormData) {
 
   await saveActiveWorkspace(parsed.data.workspaceId);
   redirect(`/workspaces/${parsed.data.workspaceId}`);
+}
+
+export async function switchWorkspaceAction(workspaceId: string) {
+  const session = await requireSession();
+  const parsed = workspaceIdSchema.safeParse(workspaceId);
+  if (!parsed.success) {
+    redirect("/dashboard?error=invalid-workspace");
+  }
+
+  try {
+    await setActiveWorkspace(session.user.id, parsed.data);
+  } catch (error) {
+    reportWorkspaceError(error, "/dashboard");
+  }
+
+  await saveActiveWorkspace(parsed.data);
+  revalidatePath("/dashboard");
+  revalidatePath("/workspaces");
+  redirect("/dashboard");
 }
 
 export async function renameWorkspaceAction(formData: FormData) {
@@ -133,8 +153,8 @@ export async function deleteWorkspaceAction(formData: FormData) {
   }
 
   const cookieStore = await cookies();
-  if (cookieStore.get(activeWorkspaceCookie)?.value === workspaceId.data) {
-    cookieStore.delete(activeWorkspaceCookie);
+  if (cookieStore.get(ACTIVE_WORKSPACE_COOKIE)?.value === workspaceId.data) {
+    cookieStore.delete(ACTIVE_WORKSPACE_COOKIE);
   }
   revalidatePath("/workspaces");
   redirect("/workspaces?notice=workspace-deleted");
@@ -244,9 +264,9 @@ export async function leaveWorkspaceAction(formData: FormData) {
 
   const cookieStore = await cookies();
   if (
-    cookieStore.get(activeWorkspaceCookie)?.value === parsed.data.workspaceId
+    cookieStore.get(ACTIVE_WORKSPACE_COOKIE)?.value === parsed.data.workspaceId
   ) {
-    cookieStore.delete(activeWorkspaceCookie);
+    cookieStore.delete(ACTIVE_WORKSPACE_COOKIE);
   }
   refreshWorkspace(parsed.data.workspaceId);
   redirect("/workspaces?notice=workspace-left");

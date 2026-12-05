@@ -2,7 +2,7 @@ const tokenPattern = /^[a-f0-9]{64}$/i;
 
 export function getInvitationCallback(value: string | undefined) {
   if (!value) {
-    return "/account";
+    return "/dashboard";
   }
 
   try {
@@ -17,8 +17,8 @@ export function getInvitationCallback(value: string | undefined) {
       return `${url.pathname}?token=${token.toLowerCase()}`;
     }
   } catch {
-    return "/account";
+    return "/dashboard";
   }
 
-  return "/account";
+  return "/dashboard";
 }

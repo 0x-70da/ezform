@@ -7,6 +7,8 @@ FormFlow is a multi-tenant SaaS platform for building, publishing, and managing 
 - Next.js App Router
 - React and TypeScript
 - Tailwind CSS
+- shadcn/ui with Base UI primitives
+- next-themes for light, dark, and system themes
 - pnpm
 - Oxlint
 - Prettier
@@ -52,6 +54,9 @@ The application is available at `http://localhost:3000` by default.
 
 - `src/app/` - App Router pages, layouts, and route entry points
 - `src/components/auth/` - reusable authentication and account UI
+- `src/components/shell/` - authenticated application shell and navigation
+- `src/components/ui/` - shared shadcn/ui primitives
+- `src/features/` - domain-owned feature UI
 - `src/server/` - server-only application modules and infrastructure
 - `src/lib/` - shared client-safe validation and helpers
 - `mvp/` - sequential implementation scopes
@@ -83,5 +88,7 @@ The database client is server-only. MVP-02 introduced the Better Auth-compatible
 Authentication uses Better Auth with Drizzle-backed user, session, account, verification, and rate-limit tables. Verification and password-reset emails are sent by Resend in normal development/production; email links and tokens are never written to logs. The Playwright config enables a test-only in-memory sink and protects its local inbox endpoint with an ephemeral secret. Never enable that test mode in production.
 
 The authenticated `/account` page supports profile-name and password changes, email verification status, and listing/revoking other sessions. MVP-04 adds authenticated workspace onboarding, switching, ownership controls, member administration, and verified-email invitations with server-side role checks. Account deletion remains disabled; ownership and data-retention requirements must be resolved before a future account-deletion flow is introduced. See [MVP-04](mvp/MVP-04.md) for the workspace contract.
+
+Authenticated pages use a shared dashboard shell at `/dashboard`, `/workspaces`, and `/account`; the `(dashboard)` route group does not change those URLs. The shell provides responsive navigation, workspace switching, account actions, and light/dark/system themes. The active-workspace cookie is an untrusted preference: each server request validates it against the signed-in user's memberships and falls back to an authorized workspace. The dashboard displays workspace and membership data already in the database and does not invent form or response metrics. See [MVP-05](mvp/MVP-05.md) for the shell and active-workspace contract.
 
 `updated_at` defaults to the current database time on insert and is refreshed by Drizzle on updates made through the application client; it is not a database trigger. Workspace owner deletion is restricted, while memberships are removed when their workspace or user is deleted. MVP-04 must keep `workspaces.owner_id` aligned with an `OWNER` membership.

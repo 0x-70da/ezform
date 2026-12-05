@@ -25,7 +25,7 @@ async function RedirectSignedInUsers({ children }: { children: ReactNode }) {
   const session = await getSession();
 
   if (session) {
-    redirect("/");
+    redirect("/dashboard");
   }
 
   return children;
