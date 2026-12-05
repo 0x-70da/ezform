@@ -231,7 +231,7 @@ A workspace is the primary organizational boundary for user-generated content.
 - Update workspace logo.
 - View workspace information.
 - Switch between workspaces.
-- Invite members (later phase).
+- Invite members (introduced in MVP-04).
 - Remove members.
 - Change member roles.
 - Delete workspace.
@@ -256,7 +256,7 @@ During registration, create a default workspace automatically.
 
 The initial user becomes its owner.
 
-A single user may belong to multiple workspaces in future releases.
+Users may belong to multiple workspaces through MVP-04 invitations; owners may manage multiple workspaces.
 
 ---
 

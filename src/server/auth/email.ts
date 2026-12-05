@@ -3,7 +3,8 @@ import { Resend } from "resend";
 import { getServerEnv } from "../env";
 import { captureAuthEmail } from "./test-email-store";
 
-type AuthEmailType = "verification" | "password-reset" | "signup-attempt";
+type AuthEmailType =
+  "verification" | "password-reset" | "signup-attempt" | "workspace-invitation";
 
 const emailContent: Record<
   AuthEmailType,
@@ -23,6 +24,11 @@ const emailContent: Record<
     subject: "FormFlow sign-up attempt",
     title: "Someone tried to sign up with your email",
     action: "Sign in to your account",
+  },
+  "workspace-invitation": {
+    subject: "You have been invited to a FormFlow workspace",
+    title: "Join a FormFlow workspace",
+    action: "Review invitation",
   },
 };
 
@@ -88,6 +94,42 @@ export async function sendAuthEmail(
   if (error || !data) {
     throw new Error(
       `Resend email delivery failed (${error?.name ?? "UnknownError"}).`,
+    );
+  }
+}
+
+export async function sendWorkspaceInvitationEmail(
+  recipient: string,
+  workspaceName: string,
+  url: string,
+) {
+  const env = getServerEnv();
+
+  if (env.AUTH_EMAIL_TEST_MODE) {
+    captureAuthEmail({ recipient, type: "workspace-invitation", url });
+    return;
+  }
+
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+    throw new Error(
+      "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM.",
+    );
+  }
+
+  const safeWorkspaceName = escapeHtml(workspaceName);
+  const safeUrl = escapeHtml(url);
+  const resend = new Resend(env.RESEND_API_KEY);
+  const { data, error } = await resend.emails.send({
+    from: env.EMAIL_FROM,
+    to: [recipient],
+    subject: emailContent["workspace-invitation"].subject,
+    text: `You have been invited to join ${workspaceName} on FormFlow.\n\nReview your invitation: ${url}\n\nIf you were not expecting this invitation, you can ignore this message.`,
+    html: `<main style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a"><h1 style="font-size:24px">Join ${safeWorkspaceName} on FormFlow</h1><p>You have been invited to join this workspace.</p><p><a href="${safeUrl}" style="display:inline-block;padding:12px 18px;background:#047857;color:#fff;text-decoration:none;border-radius:8px">Review invitation</a></p><p>If you were not expecting this invitation, you can ignore this message.</p></main>`,
+  });
+
+  if (error || !data) {
+    throw new Error(
+      `Resend invitation delivery failed (${error?.name ?? "UnknownError"}).`,
     );
   }
 }
