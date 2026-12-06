@@ -42,6 +42,8 @@ const errors: Record<string, string> = {
   invalid_input: "Check the submitted values and try again.",
   invalid_name: "Enter a workspace name between 2 and 80 characters.",
   members_remain: "Remove all other members before deleting this workspace.",
+  forms_remain:
+    "Delete this workspace's forms before deleting the workspace. Its forms are unchanged.",
   already_member: "This account is already a member of the workspace.",
   invitation_not_found: "That invitation is no longer available.",
   invitation_expired:

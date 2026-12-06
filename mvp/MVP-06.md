@@ -2,7 +2,7 @@
 
 ## Status
 
-Planning document. It defines the implementation boundary and acceptance criteria for MVP-06; it does not authorize implementation by itself.
+Implemented on `feat/mvp-06-forms-crud` (2026-12-06). Verification passed: typecheck, lint, unit tests (43), formatting, production build, database connection check, and Playwright (14). No dependencies were added; existing Drizzle, Zod, Next.js Server Actions, and UI components cover the scope.
 
 ## Objective
 

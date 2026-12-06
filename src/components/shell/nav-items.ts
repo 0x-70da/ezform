@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  FileText,
   UserRound,
   UsersRound,
   type LucideIcon,
@@ -25,6 +26,7 @@ export const primaryNavItems: readonly NavItem[] = [
     icon: UsersRound,
     match: "prefix",
   },
+  { href: "/forms", label: "Forms", icon: FileText, match: "prefix" },
   {
     href: "/account",
     label: "Account",
