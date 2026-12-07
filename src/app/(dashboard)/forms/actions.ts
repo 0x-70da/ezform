@@ -1,0 +1,128 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireSession } from "@/server/auth/session";
+import { getWorkspaceContext } from "@/server/modules/workspaces/workspace-context";
+import {
+  archiveForm,
+  createForm,
+  deleteForm,
+  duplicateForm,
+  FormError,
+  restoreForm,
+  updateForm,
+} from "@/server/modules/forms/forms.service";
+import {
+  createFormSchema,
+  formIdSchema,
+  updateFormSchema,
+} from "@/server/modules/forms/forms.schemas";
+
+function value(data: FormData, key: string) {
+  const entry = data.get(key);
+  return typeof entry === "string" ? entry : "";
+}
+
+function errorCode(error: unknown): never {
+  if (error instanceof FormError)
+    redirect(`/forms?error=${error.code.toLowerCase()}`);
+  throw error;
+}
+
+function refresh() {
+  revalidatePath("/forms");
+}
+
+export async function createFormAction(data: FormData) {
+  const session = await requireSession();
+  const { active } = await getWorkspaceContext(session.user.id);
+  const parsed = createFormSchema.safeParse({
+    title: value(data, "title"),
+    description: value(data, "description"),
+    slug: value(data, "slug"),
+  });
+  if (!parsed.success) redirect("/forms?error=invalid_input");
+  try {
+    const form = await createForm(session.user.id, active.id, parsed.data);
+    refresh();
+    redirect(`/forms/${form.id}`);
+  } catch (error) {
+    errorCode(error);
+  }
+}
+
+export async function updateFormAction(formId: string, data: FormData) {
+  const session = await requireSession();
+  const { active } = await getWorkspaceContext(session.user.id);
+  const id = formIdSchema.safeParse(formId);
+  const parsed = updateFormSchema.safeParse({
+    title: value(data, "title"),
+    description: value(data, "description"),
+    slug: value(data, "slug"),
+  });
+  if (!id.success || !parsed.success)
+    redirect(`/forms/${encodeURIComponent(formId)}?error=invalid_input`);
+  try {
+    await updateForm(session.user.id, active.id, id.data, parsed.data);
+    revalidatePath(`/forms/${id.data}`);
+    refresh();
+    redirect(`/forms/${id.data}?notice=saved`);
+  } catch (error) {
+    errorCode(error);
+  }
+}
+
+export async function duplicateFormAction(data: FormData) {
+  const session = await requireSession();
+  const { active } = await getWorkspaceContext(session.user.id);
+  const id = formIdSchema.safeParse(value(data, "formId"));
+  if (!id.success) redirect("/forms?error=invalid_input");
+  try {
+    const copy = await duplicateForm(session.user.id, active.id, id.data);
+    refresh();
+    redirect(`/forms/${copy.id}`);
+  } catch (error) {
+    errorCode(error);
+  }
+}
+
+async function runLifecycle(
+  data: FormData,
+  action: "archive" | "restore" | "delete",
+) {
+  const session = await requireSession();
+  const { active } = await getWorkspaceContext(session.user.id);
+  const id = formIdSchema.safeParse(value(data, "formId"));
+  if (!id.success) redirect("/forms?error=invalid_input");
+  try {
+    if (action === "archive")
+      await archiveForm(session.user.id, active.id, id.data);
+    else if (action === "restore")
+      await restoreForm(session.user.id, active.id, id.data);
+    else
+      await deleteForm(
+        session.user.id,
+        active.id,
+        id.data,
+        value(data, "confirmation"),
+      );
+    revalidatePath("/forms");
+    revalidatePath(`/forms/${id.data}`);
+    redirect(
+      action === "delete" ? "/forms?notice=deleted" : "/forms?notice=updated",
+    );
+  } catch (error) {
+    errorCode(error);
+  }
+}
+
+export async function archiveFormAction(data: FormData) {
+  return runLifecycle(data, "archive");
+}
+export async function restoreFormAction(data: FormData) {
+  return runLifecycle(data, "restore");
+}
+export async function deleteFormAction(data: FormData) {
+  return runLifecycle(data, "delete");
+}

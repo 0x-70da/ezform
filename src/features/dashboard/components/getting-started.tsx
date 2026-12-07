@@ -27,8 +27,7 @@ export function GettingStarted({
       <CardHeader>
         <CardTitle>Forms</CardTitle>
         <CardDescription>
-          Form creation is the next milestone. This area will stay empty until
-          real forms exist.
+          Create and manage forms for your active workspace.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -39,13 +38,17 @@ export function GettingStarted({
             </EmptyMedia>
             <EmptyTitle>No forms yet</EmptyTitle>
             <EmptyDescription>
-              Building, publishing, and collecting responses arrives in the next
-              MVP. Nothing here is simulated.
+              Drafts contain metadata only. The form builder and publishing
+              arrive in later milestones.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2 border-t border-border pt-4">
+        <Link href="/forms" className={buttonVariants({ variant: "default" })}>
+          <FilePlus2 aria-hidden="true" />
+          Manage forms
+        </Link>
         <Link
           href="/workspaces"
           className={buttonVariants({ variant: "outline" })}

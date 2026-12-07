@@ -84,6 +84,13 @@ test("accepts a verified email invitation and enforces member role in the UI", a
     throw new Error("Workspace route did not include its id.");
   }
 
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill("Research intake");
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Research intake" }),
+  ).toBeVisible();
+
   await page.goto("/workspaces");
   await page.getByLabel("Workspace name").fill("Private Workspace");
   await page.getByRole("button", { name: "Create workspace" }).click();
@@ -101,7 +108,7 @@ test("accepts a verified email invitation and enforces member role in the UI", a
   ).toBeVisible();
 
   await page.getByLabel("Email address").fill(memberEmail);
-  await page.getByLabel("Invited role").selectOption("EDITOR");
+  await page.getByLabel("Invited role").selectOption("VIEWER");
   await page.getByRole("button", { name: "Send invite" }).click();
   await expect(page).toHaveURL(
     new URL(`/workspaces/${workspaceId}?notice=invitation-sent`, page.url())
@@ -157,6 +164,21 @@ test("accepts a verified email invitation and enforces member role in the UI", a
       inviteePage.getByRole("button", { name: "Send invite" }),
     ).toHaveCount(0);
 
+    await inviteePage.goto(new URL("/forms", invitationUrl).href);
+    await expect(
+      inviteePage.getByRole("link", { name: "Research intake" }),
+    ).toBeVisible();
+    await expect(
+      inviteePage.getByRole("heading", { name: "Create a form" }),
+    ).toHaveCount(0);
+    await inviteePage.getByRole("link", { name: "Research intake" }).click();
+    await expect(
+      inviteePage.getByRole("button", { name: "Save changes" }),
+    ).toHaveCount(0);
+    await expect(
+      inviteePage.getByRole("button", { name: "Duplicate as draft" }),
+    ).toHaveCount(0);
+
     await inviteePage.goto(
       new URL(`/workspaces/${privateWorkspaceId}`, invitationUrl).href,
     );
@@ -169,7 +191,7 @@ test("accepts a verified email invitation and enforces member role in the UI", a
 
     await page.reload();
     await expect(page.getByText(memberEmail, { exact: true })).toBeVisible();
-    await expect(page.getByText("editor", { exact: true })).toBeVisible();
+    await expect(page.getByText("viewer", { exact: true })).toBeVisible();
     await page
       .getByLabel("Type Product Research to confirm")
       .fill("Product Research");
@@ -186,6 +208,22 @@ test("accepts a verified email invitation and enforces member role in the UI", a
     await expect(
       page.getByText("Member removed from the workspace.", { exact: true }),
     ).toBeVisible();
+    await page.goto("/workspaces");
+    const productWorkspaceCard = page
+      .locator('[data-slot="card"]')
+      .filter({ hasText: "Product Research" });
+    await productWorkspaceCard
+      .getByRole("button", { name: "Switch workspace" })
+      .click();
+    await expect(
+      page.getByRole("banner").getByText("Product Research", { exact: true }),
+    ).toBeVisible();
+    await page.goto("/forms");
+    await page.getByRole("link", { name: "Research intake" }).click();
+    await page.getByLabel("Confirmation").fill("DELETE");
+    await page.getByRole("button", { name: "Delete form" }).click();
+    await expect(page).toHaveURL(/\/forms\?notice=deleted$/);
+    await page.goto(`/workspaces/${workspaceId}`);
     await page
       .getByLabel("Type Product Research to confirm")
       .fill("Product Research");

@@ -1,4 +1,5 @@
 import { defineRelations } from "drizzle-orm";
+import { forms } from "./forms";
 import { user } from "./users";
 import {
   workspaceInvitations,
@@ -7,12 +8,13 @@ import {
 } from "./workspaces";
 
 export const relations = defineRelations(
-  { user, workspaces, workspaceMembers, workspaceInvitations },
+  { user, workspaces, workspaceMembers, workspaceInvitations, forms },
   (r) => ({
     user: {
       ownedWorkspaces: r.many.workspaces(),
       workspaceMemberships: r.many.workspaceMembers(),
       sentWorkspaceInvitations: r.many.workspaceInvitations(),
+      createdForms: r.many.forms(),
     },
     workspaces: {
       owner: r.one.user({
@@ -21,6 +23,7 @@ export const relations = defineRelations(
       }),
       members: r.many.workspaceMembers(),
       invitations: r.many.workspaceInvitations(),
+      forms: r.many.forms(),
     },
     workspaceMembers: {
       workspace: r.one.workspaces({
@@ -41,6 +44,13 @@ export const relations = defineRelations(
         from: r.workspaceInvitations.invitedBy,
         to: r.user.id,
       }),
+    },
+    forms: {
+      workspace: r.one.workspaces({
+        from: r.forms.workspaceId,
+        to: r.workspaces.id,
+      }),
+      creator: r.one.user({ from: r.forms.createdBy, to: r.user.id }),
     },
   }),
 );

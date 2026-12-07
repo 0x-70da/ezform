@@ -4,6 +4,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { rateLimit } from "@/server/db/schema/auth";
 import { user } from "@/server/db/schema/users";
+import { forms } from "@/server/db/schema/forms";
 import {
   workspaceInvitations,
   workspaceMembers,
@@ -28,6 +29,7 @@ export type WorkspaceErrorCode =
   | "INVALID_INPUT"
   | "OWNER_INVARIANT"
   | "MEMBERS_REMAIN"
+  | "FORMS_REMAIN"
   | "INVITATION_NOT_FOUND"
   | "INVITATION_EXPIRED"
   | "INVITATION_REVOKED"
@@ -489,6 +491,18 @@ export async function deleteWorkspace(
       throw new WorkspaceError(
         "MEMBERS_REMAIN",
         "Remove all other members before deleting this workspace.",
+      );
+    }
+
+    const [existingForm] = await transaction
+      .select({ id: forms.id })
+      .from(forms)
+      .where(eq(forms.workspaceId, workspaceId))
+      .limit(1);
+    if (existingForm) {
+      throw new WorkspaceError(
+        "FORMS_REMAIN",
+        "Delete all forms before deleting this workspace.",
       );
     }
 

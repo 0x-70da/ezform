@@ -21,6 +21,14 @@ describe("navigation active matching", () => {
     expect(isNavItemActive(workspaces, "/workspaces-archive")).toBe(false);
   });
 
+  it("matches the forms list and its detail routes", () => {
+    const forms = primaryNavItems.find((navItem) => navItem.href === "/forms");
+    expect(forms).toBeDefined();
+    expect(isNavItemActive(forms!, "/forms")).toBe(true);
+    expect(isNavItemActive(forms!, "/forms/9e2a")).toBe(true);
+    expect(isNavItemActive(forms!, "/forms-archive")).toBe(false);
+  });
+
   it("does not mark unrelated paths active", () => {
     const account = item("/account", "exact");
     expect(isNavItemActive(account, "/")).toBe(false);
