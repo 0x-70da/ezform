@@ -13,6 +13,10 @@
 # testing
 /coverage
 /test-results
+/log/
+/playwright-browserstack-sdk.config.ts
+/playwright-browserstack-sdk.config.temp.json
+/browserstackSetupConfig.json
 
 # next.js
 /.next/

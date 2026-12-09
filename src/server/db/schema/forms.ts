@@ -1,5 +1,9 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   index,
+  integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -7,6 +11,10 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import {
+  CANONICAL_EMPTY_DEFINITION,
+  type FormDefinition,
+} from "@/lib/form-definition";
 import { user } from "./users";
 import { workspaces } from "./workspaces";
 
@@ -28,6 +36,11 @@ export const forms = pgTable(
     description: text("description"),
     slug: text("slug").notNull(),
     status: formStatus("status").notNull().default("DRAFT"),
+    draftDefinition: jsonb("draft_definition")
+      .$type<FormDefinition>()
+      .notNull()
+      .default(CANONICAL_EMPTY_DEFINITION),
+    definitionRevision: integer("definition_revision").notNull().default(0),
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id, { onDelete: "restrict" }),
@@ -52,6 +65,10 @@ export const forms = pgTable(
       table.workspaceId,
       table.updatedAt,
       table.id,
+    ),
+    check(
+      "forms_definition_revision_nonnegative_check",
+      sql`${table.definitionRevision} >= 0`,
     ),
   ],
 );

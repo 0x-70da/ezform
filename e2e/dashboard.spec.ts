@@ -109,7 +109,11 @@ test.describe("mobile navigation", () => {
     const email = `dashboard-mobile-${randomUUID()}@example.test`;
     await registerAndVerify(page, request, email, "Mobile User");
 
-    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    const navigationToggle = page.getByRole("button", {
+      name: "Toggle navigation",
+    });
+    await expect(navigationToggle).toHaveAttribute("aria-expanded", "false");
+    await navigationToggle.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(
@@ -119,7 +123,7 @@ test.describe("mobile navigation", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
-    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await navigationToggle.click();
     await page
       .getByRole("dialog")
       .getByRole("link", { name: "Workspaces" })

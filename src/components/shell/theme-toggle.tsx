@@ -27,7 +27,9 @@ export function ThemeToggle() {
     setMounted(true);
   }, []);
 
-  const current = themes.find((item) => item.value === theme) ?? themes[2];
+  const current = mounted
+    ? (themes.find((item) => item.value === theme) ?? themes[2])
+    : themes[2];
   const CurrentIcon = current.icon;
 
   return (

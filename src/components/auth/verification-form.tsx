@@ -49,7 +49,7 @@ export function VerificationForm() {
   });
 
   return (
-    <form noValidate onSubmit={resend} className="space-y-5">
+    <form method="post" noValidate onSubmit={resend} className="space-y-5">
       <FormField
         label="Email"
         type="email"

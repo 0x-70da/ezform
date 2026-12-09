@@ -12,8 +12,16 @@ import {
 import { requireSession } from "@/server/auth/session";
 import { getWorkspaceContext } from "@/server/modules/workspaces/workspace-context";
 import { canManageForm } from "@/server/modules/forms/forms-policy";
-import { FormError, getForm } from "@/server/modules/forms/forms.service";
+import {
+  FormError,
+  getForm,
+  getFormDefinition,
+} from "@/server/modules/forms/forms.service";
 import { formIdSchema } from "@/server/modules/forms/forms.schemas";
+import {
+  FormStructure,
+  type FormStructureProps,
+} from "@/features/forms/components/form-structure";
 import {
   archiveFormAction,
   deleteFormAction,
@@ -49,6 +57,24 @@ export default async function FormPage({
     )
       notFound();
     throw error;
+  }
+  let structure: FormStructureProps;
+  try {
+    const definition = await getFormDefinition(
+      session.user.id,
+      active.id,
+      id.data,
+    );
+    structure = { state: "ready", definition: definition.definition };
+  } catch (error) {
+    if (error instanceof FormError) {
+      if (error.code === "NOT_FOUND" || error.code === "FORBIDDEN") notFound();
+      if (error.code === "INVALID_DEFINITION")
+        structure = { state: "unavailable" };
+      else throw error;
+    } else {
+      throw error;
+    }
   }
   const editable =
     canManageForm(active.role, "update") &&
@@ -102,8 +128,8 @@ export default async function FormPage({
         <CardHeader>
           <CardTitle>Form details</CardTitle>
           <CardDescription>
-            Drafts currently store metadata only; builder and publishing actions
-            arrive in later milestones.
+            The structure is stored as a validated draft definition. Editing the
+            structure in the UI arrives in a later milestone.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -167,6 +193,7 @@ export default async function FormPage({
           </dl>
         </CardContent>
       </Card>
+      <FormStructure {...structure} />
       <Card>
         <CardHeader>
           <CardTitle>Lifecycle</CardTitle>

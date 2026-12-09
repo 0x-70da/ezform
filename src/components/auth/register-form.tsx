@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@/lib/auth-client";
@@ -15,6 +15,7 @@ export function RegisterForm({
 }: {
   callbackURL?: string;
 }) {
+  const [isReady, setIsReady] = useState(false);
   const [status, setStatus] = useState<{
     message: string;
     variant: "error" | "info";
@@ -28,6 +29,8 @@ export function RegisterForm({
       confirmPassword: "",
     },
   });
+
+  useEffect(() => setIsReady(true), []);
 
   const register = form.handleSubmit(async ({ name, email, password }) => {
     setStatus(null);
@@ -67,7 +70,7 @@ export function RegisterForm({
   });
 
   return (
-    <form noValidate onSubmit={register} className="space-y-5">
+    <form method="post" noValidate onSubmit={register} className="space-y-5">
       <FormField
         label="Full name"
         type="text"
@@ -108,7 +111,7 @@ export function RegisterForm({
       ) : null}
       <button
         type="submit"
-        disabled={form.formState.isSubmitting}
+        disabled={!isReady || form.formState.isSubmitting}
         className={submitButtonClass}
       >
         {form.formState.isSubmitting ? "Creating account…" : "Create account"}

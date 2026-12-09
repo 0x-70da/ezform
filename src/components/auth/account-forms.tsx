@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@/lib/auth-client";
@@ -95,7 +95,12 @@ export function ProfileForm({ name }: { name: string }) {
   });
 
   return (
-    <form noValidate onSubmit={updateProfile} className="space-y-4">
+    <form
+      method="post"
+      noValidate
+      onSubmit={updateProfile}
+      className="space-y-4"
+    >
       <Field
         id="profile-name"
         label="Full name"
@@ -160,7 +165,12 @@ export function ChangePasswordForm() {
   );
 
   return (
-    <form noValidate onSubmit={changePassword} className="space-y-4">
+    <form
+      method="post"
+      noValidate
+      onSubmit={changePassword}
+      className="space-y-4"
+    >
       <Field
         id="current-password"
         label="Current password"
@@ -201,8 +211,11 @@ export function ChangePasswordForm() {
 }
 
 export function SignOutButton() {
+  const [isReady, setIsReady] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => setIsReady(true), []);
 
   const signOut = async () => {
     setIsSigningOut(true);
@@ -228,7 +241,7 @@ export function SignOutButton() {
         type="button"
         variant="outline"
         onClick={signOut}
-        disabled={isSigningOut}
+        disabled={!isReady || isSigningOut}
       >
         {isSigningOut ? "Signing out…" : "Sign out"}
       </Button>
@@ -294,7 +307,12 @@ export function SessionManager({
             </p>
             <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
               {session.userAgent ?? "Device details unavailable"} · Signed in{" "}
-              {new Date(session.createdAt).toLocaleString()}
+              {new Intl.DateTimeFormat("en-US", {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: "UTC",
+              }).format(new Date(session.createdAt))}{" "}
+              UTC
             </p>
           </li>
         ))}
