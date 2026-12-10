@@ -208,7 +208,7 @@ No database change is expected. Do not claim a BrowserStack MCP run when only th
 | `pnpm db:check` | PASS |
 | `pnpm test:e2e` | PASS: 19 passed |
 | `pnpm build` | PASS |
-| `pnpm test:browserstack` | Full suite: 17/19 passed; the builder case passed on the focused rerun. One unrelated remote workspace-switch socket timeout remained. [Full build](https://automation.browserstack.com/builds/ujqfaf3xxbvd8wnhgbbsow7y2mlsse5cfcqxujrm), [focused builder build](https://automation.browserstack.com/builds/i7dyamposeyk1tjuenxohulsjrvzykpjf2quct8z). |
+| `pnpm test:browserstack` | Full suite: 17/19 passed; its builder failure was a post-reload test interaction corrected afterward. The focused builder rerun passed 1/1. The workspace-switch case hit a remote socket-idle timeout. [Full build](https://automation.browserstack.com/builds/ujqfaf3xxbvd8wnhgbbsow7y2mlsse5cfcqxujrm), [focused builder build](https://automation.browserstack.com/builds/i7dyamposeyk1tjuenxohulsjrvzykpjf2quct8z). |
 
 ### Security and limitations
 
@@ -219,7 +219,7 @@ No database change is expected. Do not claim a BrowserStack MCP run when only th
 ### Delivery
 
 - Branch: `feat/mvp-10-builder-state-autosave`.
-- Commits and remote push will be recorded after the BrowserStack run.
+- Commits: `03caa71` (implementation and unit tests), `282c55c` (browser coverage), `23b5e90` (MVP delivery documentation).
 
 ## Next MVP
 
