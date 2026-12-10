@@ -53,8 +53,7 @@ export function FormStructure(props: FormStructureProps) {
         <CardDescription>
           {layoutLabels[definition.settings.layout]} layout ·{" "}
           {questionCount === 1 ? "1 question" : `${questionCount} questions`}.
-          Stored as a validated draft definition; editing arrives in a later
-          milestone.
+          Stored as a validated form definition.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -88,7 +87,7 @@ export function FormStructure(props: FormStructureProps) {
           </ol>
         ) : (
           <p className="text-sm text-muted-foreground">
-            No questions yet. The visual builder arrives in MVP-08.
+            No questions yet. Add questions in the form builder.
           </p>
         )}
       </CardContent>

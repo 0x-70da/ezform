@@ -106,6 +106,14 @@ export default async function FormPage({
           {form.status.toLowerCase()}
         </Badge>
       </header>
+      {editable ? (
+        <Link
+          href={`/forms/${form.id}/builder`}
+          className={buttonVariants({ variant: "default", className: "w-fit" })}
+        >
+          Open builder
+        </Link>
+      ) : null}
       {query.notice === "saved" ? (
         <p
           role="status"
