@@ -238,7 +238,9 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   await expect(page.getByRole("heading", { name: formTitle })).toBeVisible();
   await page.getByRole("link", { name: "Open builder" }).click();
   await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder$/);
-  const formId = page.url().match(/\/forms\/([0-9a-f-]+)\/builder$/)?.[1];
+  const formId = page
+    .url()
+    .match(/\/forms\/([0-9a-f-]+)\/builder(?:\?.*)?$/)?.[1];
   if (!formId) throw new Error("Builder route did not include its form id.");
   await expect(page.getByRole("heading", { name: formTitle })).toBeVisible();
   await expect(
@@ -249,7 +251,13 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   await page.getByRole("button", { name: /Multiple choice/ }).click();
   await page.getByLabel("Question title").fill(choiceTitle);
   await page.getByLabel("Required question").check();
-  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Undo last edit" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Undo last edit" }).click();
+  await expect(page.getByLabel("Required question")).not.toBeChecked();
+  await page.getByRole("button", { name: "Redo last edit" }).click();
+  await expect(page.getByLabel("Required question")).toBeChecked();
 
   const choiceHandle = page.getByRole("button", {
     name: `Reorder ${choiceTitle}`,
@@ -266,15 +274,47 @@ test("builds, reorders, saves, and reloads a draft form", async ({
     "Untitled question",
   );
 
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+
+  let releaseFirstSave: (() => Promise<void>) | undefined;
+  let resolveFirstSaveStarted: (() => void) | undefined;
+  const firstSaveStarted = new Promise<void>((resolve) => {
+    resolveFirstSaveStarted = resolve;
+  });
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (
+      !releaseFirstSave &&
+      request.method() === "POST" &&
+      request.headers()["next-action"]
+    ) {
+      releaseFirstSave = () => route.continue();
+      resolveFirstSaveStarted?.();
+      return;
+    }
+    await route.continue();
+  });
+
   await page.getByRole("button", { name: "Duplicate question 1" }).click();
   await expect(questions.getByRole("listitem")).toHaveCount(3);
+  await firstSaveStarted;
   await page.getByRole("button", { name: "Delete question 2" }).click();
   await expect(questions.getByRole("listitem")).toHaveCount(2);
+  if (!releaseFirstSave)
+    throw new Error("Autosave request was not intercepted.");
+  await releaseFirstSave();
 
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Changes saved. Revision 1.")).toBeVisible();
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
   await page.reload();
-  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+  );
   const persistedQuestions = page.getByRole("list", {
     name: "Form questions",
   });
@@ -295,8 +335,10 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   await shortQuestion.getByRole("button", { name: /Short text/ }).click();
   await page.getByLabel("Question title").fill(shortTitle);
   await page.getByLabel("Placeholder").fill("Short response");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Changes saved. Revision 2.")).toBeVisible();
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
   await page.reload();
   await expect(
     page.getByRole("list", { name: "Form questions" }).getByText(shortTitle),
@@ -320,7 +362,6 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   } finally {
     await pool.end();
   }
-  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(
     page.getByText(
       "This form changed since it was loaded. Reload to get the latest version.",
@@ -335,14 +376,118 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   await expect(page.getByLabel("Placeholder")).toHaveValue(
     "Conflict local prompt",
   );
+  const latestVersionReload = page.waitForEvent(
+    "framenavigated",
+    (frame) => frame === page.mainFrame(),
+  );
   await page.getByRole("button", { name: "Reload latest version" }).click();
+  await latestVersionReload;
   const latestShortQuestion = page
     .getByRole("list", { name: "Form questions" })
     .getByRole("listitem")
     .filter({ hasText: "Short text" });
-  await latestShortQuestion.getByRole("button", { name: /Short text/ }).click();
-  await expect(page.getByLabel("Question title")).toHaveValue(shortTitle);
-  await expect(page.getByLabel("Placeholder")).toHaveValue("Short response");
+  await expect(latestShortQuestion).toContainText(shortTitle);
+});
+
+test("recovers a valid local draft after reload and autosaves it", async ({
+  page,
+  request,
+}) => {
+  const email = `form-recovery-${randomUUID()}@example.test`;
+  const title = `Recovery ${randomUUID().slice(0, 8)}`;
+  await registerAndVerify(page, request, email, "Recovery Owner");
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await page.getByRole("link", { name: "Open builder" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder/);
+  const formId = page
+    .url()
+    .match(/\/forms\/([0-9a-f-]+)\/builder(?:\?.*)?$/)?.[1];
+  if (!formId) throw new Error("Builder route did not include its form id.");
+  await page.getByRole("button", { name: /Short text/ }).click();
+  await page.getByLabel("Question title").fill("Recovered local question");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (id) =>
+          Object.keys(localStorage).some(
+            (key) =>
+              key.includes(id) && key.startsWith("formflow:builder-recovery:"),
+          ),
+        formId,
+      ),
+    )
+    .toBe(true);
+
+  let sawBeforeUnload = false;
+  page.on("dialog", (dialog) => {
+    sawBeforeUnload = dialog.type() === "beforeunload";
+    void dialog.accept();
+  });
+  await page.reload();
+  expect(sawBeforeUnload).toBe(true);
+  await expect(
+    page.getByRole("heading", { name: /local draft .* available/i }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Restore local draft" }).click();
+  await expect(page.getByLabel("Question title")).toHaveValue(
+    "Recovered local question",
+  );
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+  sawBeforeUnload = false;
+  await page.reload();
+  expect(sawBeforeUnload).toBe(false);
+  await expect(page.getByLabel("Question title")).toHaveValue(
+    "Recovered local question",
+  );
+});
+
+test("automatically retries a transient autosave network failure", async ({
+  page,
+  request,
+}) => {
+  const email = `form-retry-${randomUUID()}@example.test`;
+  const title = `Retry ${randomUUID().slice(0, 8)}`;
+  await registerAndVerify(page, request, email, "Retry Owner");
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await page.getByRole("link", { name: "Open builder" }).click();
+  await page.getByRole("button", { name: /Short text/ }).click();
+
+  let intercepted = false;
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (
+      !intercepted &&
+      request.method() === "POST" &&
+      request.headers()["next-action"]
+    ) {
+      intercepted = true;
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  });
+  await page.getByLabel("Question title").fill("Retry this autosave");
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "Connection interrupted. Retrying…",
+    { timeout: 10_000 },
+  );
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 15_000 },
+  );
+  expect(intercepted).toBe(true);
+  await page.unrouteAll();
+  await page.reload();
+  await expect(page.getByLabel("Question title")).toHaveValue(
+    "Retry this autosave",
+  );
 });
 
 test("configures every registered question type and persists its settings", async ({
@@ -403,8 +548,8 @@ test("configures every registered question type and persists its settings", asyn
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Save changes" }),
-  ).toBeDisabled();
+    page.getByText("Fix invalid answer settings before saving"),
+  ).toBeVisible();
   await expect(page.getByLabel("Maximum length")).toHaveValue("2");
   await page.getByLabel("Maximum length").fill("20");
 
@@ -463,8 +608,10 @@ test("configures every registered question type and persists its settings", asyn
     ),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Changes saved. Revision 1.")).toBeVisible();
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
   await page.reload();
 
   await selectQuestion(0);
