@@ -15,7 +15,7 @@ import {
 type QuestionConfigEditorProps = {
   question: QuestionDefinition;
   disabled: boolean;
-  onConfigChange: (config: unknown) => void;
+  onConfigChange: (config: unknown, editGroupKey?: string) => void;
   onValidityChange: (hasInvalidDraft: boolean) => void;
 };
 
@@ -119,7 +119,12 @@ export function QuestionConfigEditor({
       setValidationMessage("");
       setInvalidDraftKey(null);
       onValidityChange(false);
-      onConfigChange(parsedQuestion.data.config);
+      onConfigChange(
+        parsedQuestion.data.config,
+        rawKey
+          ? `config:${question.id}:${rawKey}`
+          : `config:${question.id}:settings`,
+      );
       return;
     }
 
