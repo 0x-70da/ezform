@@ -1,9 +1,14 @@
 import {
   addQuestion,
+  addQuestionOption,
   duplicateQuestion,
+  moveQuestionOption,
   moveQuestion,
+  removeQuestionOption,
   removeQuestion,
+  updateQuestionConfig,
   updateQuestion,
+  updateQuestionOptionLabel,
   type FormDefinition,
   type QuestionContent,
   type QuestionType,
@@ -18,6 +23,21 @@ export type BuilderAction =
   | { type: "select"; questionId: string | null }
   | { type: "add"; questionType: QuestionType }
   | { type: "update"; questionId: string; content: QuestionContent }
+  | { type: "updateConfig"; questionId: string; config: unknown }
+  | { type: "addOption"; questionId: string; optionId: string }
+  | {
+      type: "updateOptionLabel";
+      questionId: string;
+      optionId: string;
+      label: string;
+    }
+  | { type: "removeOption"; questionId: string; optionId: string }
+  | {
+      type: "moveOption";
+      questionId: string;
+      fromIndex: number;
+      toIndex: number;
+    }
   | { type: "remove"; questionId: string }
   | { type: "duplicate"; questionId: string }
   | { type: "move"; fromIndex: number; toIndex: number };
@@ -44,6 +64,53 @@ export function builderReducer(
           state.definition,
           action.questionId,
           action.content,
+        ),
+      };
+    case "updateConfig":
+      return {
+        ...state,
+        definition: updateQuestionConfig(
+          state.definition,
+          action.questionId,
+          action.config,
+        ),
+      };
+    case "addOption":
+      return {
+        ...state,
+        definition: addQuestionOption(
+          state.definition,
+          action.questionId,
+          action.optionId,
+        ),
+      };
+    case "updateOptionLabel":
+      return {
+        ...state,
+        definition: updateQuestionOptionLabel(
+          state.definition,
+          action.questionId,
+          action.optionId,
+          action.label,
+        ),
+      };
+    case "removeOption":
+      return {
+        ...state,
+        definition: removeQuestionOption(
+          state.definition,
+          action.questionId,
+          action.optionId,
+        ),
+      };
+    case "moveOption":
+      return {
+        ...state,
+        definition: moveQuestionOption(
+          state.definition,
+          action.questionId,
+          action.fromIndex,
+          action.toIndex,
         ),
       };
     case "remove": {

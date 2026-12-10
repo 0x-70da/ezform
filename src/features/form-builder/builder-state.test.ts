@@ -44,4 +44,70 @@ describe("builderReducer", () => {
     expect(state.selectedQuestionId).toBe(state.definition.questions[1].id);
     expect(state.selectedQuestionId).not.toBe(originalId);
   });
+
+  it("updates a question config without changing selection or question identity", () => {
+    let state: BuilderState = {
+      definition: createEmptyFormDefinition(),
+      selectedQuestionId: null,
+    };
+    state = builderReducer(state, { type: "add", questionType: "NUMBER" });
+    const questionId = state.selectedQuestionId;
+    if (!questionId) throw new Error("Added question was not selected.");
+
+    state = builderReducer(state, {
+      type: "updateConfig",
+      questionId,
+      config: {
+        placeholder: "Years",
+        min: 0,
+        max: 120,
+        integer: true,
+      },
+    });
+
+    expect(state.selectedQuestionId).toBe(questionId);
+    expect(state.definition.questions[0].id).toBe(questionId);
+    expect(state.definition.questions[0]).toMatchObject({
+      type: "NUMBER",
+      config: { placeholder: "Years", min: 0, max: 120, integer: true },
+    });
+  });
+
+  it("adds, renames, and reorders option IDs through reducer actions", () => {
+    let state: BuilderState = {
+      definition: createEmptyFormDefinition(),
+      selectedQuestionId: null,
+    };
+    state = builderReducer(state, {
+      type: "add",
+      questionType: "DROPDOWN",
+    });
+    const questionId = state.selectedQuestionId;
+    if (!questionId) throw new Error("Added question was not selected.");
+    const original = state.definition.questions[0];
+    if (!("options" in original.config)) throw new Error("Options missing");
+    const optionId = crypto.randomUUID();
+
+    state = builderReducer(state, { type: "addOption", questionId, optionId });
+    state = builderReducer(state, {
+      type: "updateOptionLabel",
+      questionId,
+      optionId,
+      label: "Third",
+    });
+    state = builderReducer(state, {
+      type: "moveOption",
+      questionId,
+      fromIndex: 2,
+      toIndex: 0,
+    });
+
+    const updated = state.definition.questions[0];
+    if (!("options" in updated.config)) throw new Error("Options missing");
+    expect(updated.config.options[0]).toEqual({ id: optionId, label: "Third" });
+    expect(updated.config.options.slice(1).map(({ id }) => id)).toEqual(
+      original.config.options.map(({ id }) => id),
+    );
+    expect(state.selectedQuestionId).toBe(questionId);
+  });
 });

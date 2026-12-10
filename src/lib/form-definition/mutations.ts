@@ -3,8 +3,10 @@ import { formDefinitionSchema, type FormDefinition } from "./schema";
 import {
   questionSchema,
   type QuestionDefinition,
+  type QuestionOption,
   type QuestionType,
 } from "./question-registry";
+import { FORM_DEFINITION_LIMITS } from "./constants";
 
 export type QuestionContent = Partial<
   Pick<QuestionDefinition, "title" | "description" | "required">
@@ -34,6 +36,97 @@ export function updateQuestion(
     questions: definition.questions.map((question) =>
       question.id === questionId ? { ...question, ...content } : question,
     ),
+  });
+}
+
+export function updateQuestionConfig(
+  definition: FormDefinition,
+  questionId: string,
+  config: unknown,
+): FormDefinition {
+  const question = definition.questions.find(({ id }) => id === questionId);
+  if (!question) return definition;
+
+  const updatedQuestion = questionSchema.parse({ ...question, config });
+  return parseDefinition({
+    ...definition,
+    questions: definition.questions.map((candidate) =>
+      candidate.id === questionId ? updatedQuestion : candidate,
+    ),
+  });
+}
+
+function updateQuestionOptions(
+  definition: FormDefinition,
+  questionId: string,
+  update: (options: QuestionOption[]) => QuestionOption[],
+): FormDefinition {
+  const question = definition.questions.find(({ id }) => id === questionId);
+  if (!question || !("options" in question.config)) return definition;
+  return updateQuestionConfig(definition, questionId, {
+    ...question.config,
+    options: update(question.config.options),
+  });
+}
+
+export function addQuestionOption(
+  definition: FormDefinition,
+  questionId: string,
+  optionId: string,
+): FormDefinition {
+  return updateQuestionOptions(definition, questionId, (options) => {
+    if (options.length >= FORM_DEFINITION_LIMITS.optionsPerQuestion) {
+      return options;
+    }
+    return [...options, { id: optionId, label: "" }];
+  });
+}
+
+export function updateQuestionOptionLabel(
+  definition: FormDefinition,
+  questionId: string,
+  optionId: string,
+  label: string,
+): FormDefinition {
+  return updateQuestionOptions(definition, questionId, (options) =>
+    options.map((option) =>
+      option.id === optionId ? { ...option, label } : option,
+    ),
+  );
+}
+
+export function removeQuestionOption(
+  definition: FormDefinition,
+  questionId: string,
+  optionId: string,
+): FormDefinition {
+  return updateQuestionOptions(definition, questionId, (options) =>
+    options.filter((option) => option.id !== optionId),
+  );
+}
+
+export function moveQuestionOption(
+  definition: FormDefinition,
+  questionId: string,
+  fromIndex: number,
+  toIndex: number,
+): FormDefinition {
+  return updateQuestionOptions(definition, questionId, (options) => {
+    if (
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= options.length ||
+      toIndex >= options.length ||
+      fromIndex === toIndex
+    ) {
+      return options;
+    }
+    const reordered = [...options];
+    const [option] = reordered.splice(fromIndex, 1);
+    reordered.splice(toIndex, 0, option);
+    return reordered;
   });
 }
 
