@@ -294,6 +294,7 @@ test("builds, reorders, saves, and reloads a draft form", async ({
     .filter({ hasText: "Short text" });
   await shortQuestion.getByRole("button", { name: /Short text/ }).click();
   await page.getByLabel("Question title").fill(shortTitle);
+  await page.getByLabel("Placeholder").fill("Short response");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Changes saved. Revision 2.")).toBeVisible();
   await page.reload();
@@ -309,6 +310,7 @@ test("builds, reorders, saves, and reloads a draft form", async ({
     .getByRole("button", { name: /Short text/ })
     .click();
   await page.getByLabel("Question title").fill(`Stale edit ${unique}`);
+  await page.getByLabel("Placeholder").fill("Conflict local prompt");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
     await pool.query(
@@ -327,13 +329,163 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   await expect(
     page.getByRole("button", { name: "Reload latest version" }),
   ).toBeVisible();
-  await page.reload();
+  await expect(page.getByLabel("Question title")).toHaveValue(
+    `Stale edit ${unique}`,
+  );
+  await expect(page.getByLabel("Placeholder")).toHaveValue(
+    "Conflict local prompt",
+  );
+  await page.getByRole("button", { name: "Reload latest version" }).click();
   const latestShortQuestion = page
     .getByRole("list", { name: "Form questions" })
     .getByRole("listitem")
     .filter({ hasText: "Short text" });
   await latestShortQuestion.getByRole("button", { name: /Short text/ }).click();
   await expect(page.getByLabel("Question title")).toHaveValue(shortTitle);
+  await expect(page.getByLabel("Placeholder")).toHaveValue("Short response");
+});
+
+test("configures every registered question type and persists its settings", async ({
+  page,
+  request,
+}) => {
+  const email = `question-config-${randomUUID()}@example.test`;
+  const formTitle = `Question config ${randomUUID().slice(0, 8)}`;
+  const questionTypes = [
+    "Short text",
+    "Long text",
+    "Multiple choice",
+    "Checkboxes",
+    "Dropdown",
+    "Email",
+    "Number",
+    "Phone",
+    "URL",
+    "Date",
+    "Rating",
+    "Opinion scale",
+    "Yes / no",
+  ];
+
+  await registerAndVerify(page, request, email, "Question Config Owner");
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(formTitle);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await page.getByRole("link", { name: "Open builder" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  for (const type of questionTypes) {
+    await page.getByRole("button", { name: new RegExp(`^${type}\\b`) }).click();
+  }
+
+  const questions = page.getByRole("list", { name: "Form questions" });
+  async function selectQuestion(index: number) {
+    await questions
+      .getByRole("listitem")
+      .nth(index)
+      .getByRole("button")
+      .nth(1)
+      .click();
+  }
+
+  await selectQuestion(0);
+  await page.getByLabel("Placeholder").fill("Short answer");
+  await page.getByLabel("Minimum length").fill("10");
+  await page.getByLabel("Maximum length").fill("2");
+  await expect(
+    page.getByText(
+      "Maximum length must be greater than or equal to the minimum.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save changes" }),
+  ).toBeDisabled();
+  await expect(page.getByLabel("Maximum length")).toHaveValue("2");
+  await page.getByLabel("Maximum length").fill("20");
+
+  await selectQuestion(1);
+  await page.getByLabel("Placeholder").fill("Long response");
+
+  await selectQuestion(2);
+  await page.getByLabel("Option 1 label").fill("Starter");
+  await page.getByLabel("Option 2 label").fill("Pro");
+  await page.getByRole("button", { name: "Move option 2 up" }).press("Enter");
+  await expect(
+    page.getByRole("list", { name: "Answer options" }).locator("input").nth(0),
+  ).toHaveValue("Pro");
+
+  await selectQuestion(3);
+  await page.getByLabel("Minimum selections").fill("1");
+  await page.getByLabel("Maximum selections").fill("2");
+
+  await selectQuestion(4);
+  await page.getByLabel("Placeholder").fill("Choose one");
+  await page.getByLabel("Option 1 label").fill("Red");
+
+  await selectQuestion(5);
+  await page.getByLabel("Placeholder").fill("name@example.com");
+
+  await selectQuestion(6);
+  await page.getByLabel("Placeholder").fill("Age");
+  await page.getByLabel("Minimum value").fill("0");
+  await page.getByLabel("Maximum value").fill("120");
+  await page.getByLabel("Whole numbers only").check();
+
+  await selectQuestion(7);
+  await page.getByLabel("Placeholder").fill("(555) 123-4567");
+
+  await selectQuestion(8);
+  await page.getByLabel("Placeholder").fill("https://example.com");
+
+  await selectQuestion(9);
+  await page.getByLabel("Earliest date").fill("2026-01-01");
+  await page.getByLabel("Latest date").fill("2026-12-31");
+
+  await selectQuestion(10);
+  await page.getByLabel("Rating scale").fill("7");
+  await page.getByLabel("Display style").selectOption("numbers");
+
+  await selectQuestion(11);
+  await page.getByLabel("Minimum value").fill("2");
+  await page.getByLabel("Maximum value").fill("9");
+  await page.getByLabel("Minimum label").fill("Not likely");
+  await page.getByLabel("Maximum label").fill("Very likely");
+
+  await selectQuestion(12);
+  await expect(
+    page.getByText(
+      "Yes / no questions do not have additional answer settings.",
+    ),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved. Revision 1.")).toBeVisible();
+  await page.reload();
+
+  await selectQuestion(0);
+  await expect(page.getByLabel("Placeholder")).toHaveValue("Short answer");
+  await expect(page.getByLabel("Minimum length")).toHaveValue("10");
+  await expect(page.getByLabel("Maximum length")).toHaveValue("20");
+  await selectQuestion(2);
+  await expect(
+    page.getByRole("list", { name: "Answer options" }).locator("input").nth(0),
+  ).toHaveValue("Pro");
+  await selectQuestion(6);
+  await expect(page.getByLabel("Whole numbers only")).toBeChecked();
+  await expect(page.getByLabel("Maximum value")).toHaveValue("120");
+  await selectQuestion(9);
+  await expect(page.getByLabel("Earliest date")).toHaveValue("2026-01-01");
+  await selectQuestion(10);
+  await expect(page.getByLabel("Rating scale")).toHaveValue("7");
+  await expect(page.getByLabel("Display style")).toHaveValue("numbers");
+  await selectQuestion(11);
+  await expect(page.getByLabel("Minimum label")).toHaveValue("Not likely");
+  await expect(page.getByLabel("Maximum label")).toHaveValue("Very likely");
 });
 
 test("keeps form access workspace-scoped and blocks workspace deletion", async ({
