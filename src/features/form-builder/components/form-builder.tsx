@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useReducer, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable } from "@dnd-kit/react/sortable";
-import { ArrowLeft, Check, Plus, Save } from "lucide-react";
+import { ArrowLeft, Plus, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -23,16 +24,26 @@ import {
   type QuestionType,
 } from "@/lib/form-definition";
 import { FORM_DEFINITION_LIMITS } from "@/lib/form-definition/constants";
+import { saveBuilderDefinitionAction } from "@/app/(dashboard)/forms/actions";
 import {
-  saveBuilderDefinitionAction,
-  type SaveBuilderDefinitionResult,
-} from "@/app/(dashboard)/forms/actions";
-import { builderReducer } from "../builder-state";
+  createBuilderStore,
+  getBuilderSnapshot,
+  isBuilderDirty,
+} from "../builder-store";
+import {
+  builderRecoveryKey,
+  readRecoveryRecord,
+  removeRecoveryRecord,
+  writeRecoveryRecord,
+  type BuilderRecoveryRecord,
+} from "../recovery";
+import { createAutosaveCoordinator } from "../autosave";
 import { SortableQuestion } from "./sortable-question";
 import { QuestionConfigEditor } from "./question-config-editor";
 
 type FormBuilderProps = {
   formId: string;
+  userId: string;
   title: string;
   status: "DRAFT" | "ARCHIVED";
   initialDefinition: FormDefinition;
@@ -40,30 +51,42 @@ type FormBuilderProps = {
   editable: boolean;
 };
 
+function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function FormBuilder({
   formId,
+  userId,
   title,
   status,
   initialDefinition,
   initialRevision,
   editable,
 }: FormBuilderProps) {
-  const [state, dispatch] = useReducer(builderReducer, {
-    definition: initialDefinition,
-    selectedQuestionId: initialDefinition.questions[0]?.id ?? null,
-  });
-  const [revision, setRevision] = useState(initialRevision);
-  const [savedSnapshot, setSavedSnapshot] = useState(() =>
-    JSON.stringify(initialDefinition),
+  const [store] = useState(() =>
+    createBuilderStore({
+      definition: initialDefinition,
+      revision: initialRevision,
+    }),
   );
-  const [saveError, setSaveError] = useState<
-    Extract<SaveBuilderDefinitionResult, { ok: false }> | undefined
-  >();
-  const [saveNotice, setSaveNotice] = useState("");
+  const state = useStore(store);
   const [hasInvalidConfigDraft, setHasInvalidConfigDraft] = useState(false);
-  const [isPending, startTransition] = useTransition();
-  const dirty =
-    JSON.stringify(state.definition) !== savedSnapshot || hasInvalidConfigDraft;
+  const [recoveryCandidate, setRecoveryCandidate] =
+    useState<BuilderRecoveryRecord | null>(null);
+  const [recoveryInitialized, setRecoveryInitialized] = useState(false);
+  const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
+  const retryRef = useRef<(() => void) | null>(null);
+  const invalidDraftRef = useRef(hasInvalidConfigDraft);
+  const documentDirty = isBuilderDirty(state);
+  const dirty = documentDirty || hasInvalidConfigDraft;
+  const isPending =
+    state.saveStatus === "saving" || state.saveStatus === "retrying";
+  const canEdit = editable && state.saveStatus !== "conflict";
   const selectedQuestion =
     state.definition.questions.find(
       (question) => question.id === state.selectedQuestionId,
@@ -73,32 +96,199 @@ export function FormBuilder({
     state.definition.questions.length <
       FORM_DEFINITION_LIMITS.questionsPerDefinition;
 
-  function add(type: QuestionType) {
-    dispatch({ type: "add", questionType: type });
-    setSaveError(undefined);
-    setSaveNotice("");
-  }
+  useEffect(() => {
+    if (!editable) {
+      setRecoveryInitialized(true);
+      return;
+    }
+    const storage = browserStorage();
+    if (!storage) {
+      setRecoveryUnavailable(true);
+      setRecoveryInitialized(true);
+      return;
+    }
+    const key = builderRecoveryKey(userId, formId);
+    const candidate = readRecoveryRecord(storage, key, {
+      userId,
+      formId,
+    });
+    if (
+      candidate &&
+      getBuilderSnapshot(candidate.definition) !==
+        getBuilderSnapshot(initialDefinition)
+    ) {
+      setRecoveryCandidate(candidate);
+    } else if (candidate) {
+      removeRecoveryRecord(storage, key);
+    }
+    setRecoveryInitialized(true);
+  }, [editable, formId, initialDefinition, initialRevision, userId]);
 
-  function save() {
-    if (!editable || !dirty || isPending || hasInvalidConfigDraft) return;
-    const definition = state.definition;
-    setSaveError(undefined);
-    setSaveNotice("");
-    startTransition(async () => {
-      const result = await saveBuilderDefinitionAction({
+  useEffect(() => {
+    if (!editable) return;
+    const coordinator = createAutosaveCoordinator({
+      getSnapshot: () => {
+        const current = store.getState();
+        return {
+          definition: current.definition,
+          serialized: getBuilderSnapshot(current.definition),
+          revision: current.revision,
+          dirty: isBuilderDirty(current),
+          blocked:
+            invalidDraftRef.current ||
+            current.saveStatus === "conflict" ||
+            current.saveStatus === "error",
+        };
+      },
+      save: (definition, expectedRevision) =>
+        saveBuilderDefinitionAction({ formId, expectedRevision, definition }),
+      onScheduled: () => store.getState().markScheduled(),
+      onSaving: () => store.getState().markSaving(),
+      onRetrying: () => store.getState().markRetrying(),
+      onSaved: (definition, revision) =>
+        store.getState().markSaved(definition, revision),
+      onError: (message) => store.getState().markError(message),
+      onConflict: (message) => store.getState().markConflict(message),
+    });
+    retryRef.current = () => coordinator.retry();
+    const unsubscribe = store.subscribe((next, previous) => {
+      if (
+        next.definition !== previous.definition ||
+        next.revision !== previous.revision
+      ) {
+        coordinator.schedule();
+      }
+    });
+    if (isBuilderDirty(store.getState()) && !hasInvalidConfigDraft) {
+      coordinator.schedule();
+    }
+    return () => {
+      unsubscribe();
+      coordinator.dispose();
+      retryRef.current = null;
+    };
+  }, [editable, formId, store]);
+
+  useEffect(() => {
+    if (!editable || !recoveryInitialized) return;
+    const storage = browserStorage();
+    if (!storage) {
+      setRecoveryUnavailable(true);
+      return;
+    }
+    const key = builderRecoveryKey(userId, formId);
+    const validDirty = documentDirty && !hasInvalidConfigDraft;
+    if (validDirty) {
+      const saved = writeRecoveryRecord(storage, key, {
+        version: 1,
+        userId,
         formId,
-        expectedRevision: revision,
-        definition,
+        baseRevision: state.revision,
+        savedAt: Date.now(),
+        definition: state.definition,
       });
-      if (!result.ok) {
-        setSaveError(result);
+      setRecoveryUnavailable(!saved);
+    } else if (
+      !documentDirty &&
+      !hasInvalidConfigDraft &&
+      state.saveStatus === "clean" &&
+      !recoveryCandidate
+    ) {
+      setRecoveryUnavailable(false);
+      removeRecoveryRecord(storage, key);
+    }
+  }, [
+    documentDirty,
+    editable,
+    formId,
+    hasInvalidConfigDraft,
+    recoveryCandidate,
+    recoveryInitialized,
+    state.definition,
+    state.revision,
+    state.saveStatus,
+    userId,
+  ]);
+
+  useEffect(() => {
+    if (!canEdit || (!documentDirty && !isPending)) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [canEdit, documentDirty, isPending]);
+
+  useEffect(() => {
+    if (!canEdit) return;
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+          target.closest('[role="dialog"], [role="menu"]'))
+      ) {
         return;
       }
-      setRevision(result.revision);
-      setSavedSnapshot(JSON.stringify(definition));
-      setSaveNotice(`Changes saved. Revision ${result.revision}.`);
-    });
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key.toLowerCase() === "z") {
+        const history = store.getState();
+        if (
+          event.shiftKey
+            ? history.future.length === 0
+            : history.past.length === 0
+        )
+          return;
+        event.preventDefault();
+        if (event.shiftKey) history.redo();
+        else history.undo();
+      } else if (event.key.toLowerCase() === "y") {
+        const history = store.getState();
+        if (history.future.length === 0) return;
+        event.preventDefault();
+        history.redo();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canEdit, store]);
+
+  function add(type: QuestionType) {
+    store.getState().dispatch({ type: "add", questionType: type });
   }
+
+  function restoreRecovery() {
+    if (!recoveryCandidate) return;
+    store
+      .getState()
+      .restore(recoveryCandidate.definition, recoveryCandidate.baseRevision);
+    setRecoveryCandidate(null);
+  }
+
+  function discardRecovery() {
+    const storage = browserStorage();
+    if (storage)
+      removeRecoveryRecord(storage, builderRecoveryKey(userId, formId));
+    setRecoveryCandidate(null);
+  }
+
+  const saveStatusText = hasInvalidConfigDraft
+    ? "Fix invalid answer settings before saving"
+    : state.saveStatus === "saving"
+      ? "Saving…"
+      : state.saveStatus === "retrying"
+        ? "Connection interrupted. Retrying…"
+        : state.saveStatus === "scheduled"
+          ? "Saving soon…"
+          : state.saveStatus === "error"
+            ? "Save failed"
+            : state.saveStatus === "conflict"
+              ? "Newer server version detected"
+              : dirty
+                ? "Unsaved changes"
+                : "All changes saved";
 
   return (
     <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
@@ -133,44 +323,61 @@ export function FormBuilder({
             className="text-sm text-muted-foreground"
             data-testid="builder-save-state"
           >
-            {isPending
-              ? "Saving…"
-              : dirty
-                ? "Unsaved changes"
-                : saveNotice || "All changes saved"}
+            {saveStatusText}
           </p>
           {editable ? (
-            <Button
-              type="button"
-              onClick={save}
-              disabled={!dirty || isPending || hasInvalidConfigDraft}
-              aria-busy={isPending}
-            >
-              {isPending ? (
-                "Saving…"
-              ) : dirty ? (
-                <>
-                  <Save data-icon="inline-start" aria-hidden="true" />
-                  Save changes
-                </>
-              ) : (
-                <>
-                  <Check data-icon="inline-start" aria-hidden="true" />
-                  Saved
-                </>
-              )}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => store.getState().undo()}
+                disabled={
+                  !canEdit || state.past.length === 0 || hasInvalidConfigDraft
+                }
+                aria-label="Undo last edit"
+                title="Undo (Ctrl/Cmd+Z)"
+              >
+                <Undo2 data-icon="inline-start" aria-hidden="true" />
+                Undo
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => store.getState().redo()}
+                disabled={
+                  !canEdit || state.future.length === 0 || hasInvalidConfigDraft
+                }
+                aria-label="Redo last edit"
+                title="Redo (Ctrl/Cmd+Shift+Z)"
+              >
+                <Redo2 data-icon="inline-start" aria-hidden="true" />
+                Redo
+              </Button>
+              {state.saveStatus === "error" ? (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    store.getState().resumeSave();
+                    retryRef.current?.();
+                  }}
+                  disabled={!dirty || hasInvalidConfigDraft}
+                >
+                  <RotateCcw data-icon="inline-start" aria-hidden="true" />
+                  Retry save
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </header>
 
-      {saveError ? (
+      {state.saveError ? (
         <div
           className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
           role="alert"
         >
-          <p>{saveError.message}</p>
-          {saveError.code === "CONFLICT" ? (
+          <p>{state.saveError}</p>
+          {state.saveStatus === "conflict" ? (
             <Button
               type="button"
               variant="outline"
@@ -181,6 +388,38 @@ export function FormBuilder({
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {recoveryUnavailable ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Browser recovery is unavailable. Keep this page open until all changes
+          are saved.
+        </p>
+      ) : null}
+      {recoveryCandidate ? (
+        <section
+          className="grid gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:flex sm:items-center sm:justify-between"
+          aria-labelledby="recovery-title"
+          role="status"
+        >
+          <div>
+            <h2 id="recovery-title" className="font-medium">
+              A local draft for {title} is available
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {recoveryCandidate.baseRevision === initialRevision
+                ? "Restore the last valid changes saved in this browser, or discard them."
+                : "This draft is based on an older server revision. Restoring it will run the normal conflict check before anything can be saved."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={restoreRecovery}>
+              Restore local draft
+            </Button>
+            <Button type="button" variant="outline" onClick={discardRecovery}>
+              Discard local draft
+            </Button>
+          </div>
+        </section>
       ) : null}
       {!editable ? (
         <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
@@ -206,7 +445,7 @@ export function FormBuilder({
                   type="button"
                   variant="outline"
                   className="h-auto min-h-12 justify-start whitespace-normal py-2 text-left"
-                  disabled={!canAddQuestion || isPending}
+                  disabled={!canEdit || !canAddQuestion}
                   onClick={() => add(entry.type)}
                 >
                   <span className="min-w-0">
@@ -248,22 +487,15 @@ export function FormBuilder({
             {state.definition.questions.length > 0 ? (
               <DragDropProvider
                 onDragEnd={(event) => {
-                  if (
-                    event.canceled ||
-                    !editable ||
-                    isPending ||
-                    hasInvalidConfigDraft
-                  )
+                  if (event.canceled || !canEdit || hasInvalidConfigDraft)
                     return;
                   const source = event.operation.source;
                   if (!isSortable(source)) return;
-                  dispatch({
+                  store.getState().dispatch({
                     type: "move",
                     fromIndex: source.initialIndex,
                     toIndex: source.index,
                   });
-                  setSaveError(undefined);
-                  setSaveNotice("");
                 }}
               >
                 <ol className="grid gap-3" aria-label="Form questions">
@@ -273,23 +505,24 @@ export function FormBuilder({
                       question={question}
                       index={index}
                       selected={question.id === state.selectedQuestionId}
-                      disabled={!editable || isPending || hasInvalidConfigDraft}
+                      disabled={!canEdit || hasInvalidConfigDraft}
                       canDuplicate={canAddQuestion}
                       onSelect={() =>
-                        dispatch({ type: "select", questionId: question.id })
+                        store
+                          .getState()
+                          .dispatch({ type: "select", questionId: question.id })
                       }
                       onDuplicate={() => {
-                        dispatch({
+                        store.getState().dispatch({
                           type: "duplicate",
                           questionId: question.id,
                         });
-                        setSaveError(undefined);
-                        setSaveNotice("");
                       }}
                       onDelete={() => {
-                        dispatch({ type: "remove", questionId: question.id });
-                        setSaveError(undefined);
-                        setSaveNotice("");
+                        store.getState().dispatch({
+                          type: "remove",
+                          questionId: question.id,
+                        });
                       }}
                     />
                   ))}
@@ -334,15 +567,16 @@ export function FormBuilder({
                     value={selectedQuestion.title}
                     maxLength={300}
                     autoComplete="off"
-                    disabled={!editable || isPending}
+                    disabled={!canEdit}
                     onChange={(event) => {
-                      dispatch({
-                        type: "update",
-                        questionId: selectedQuestion.id,
-                        content: { title: event.currentTarget.value },
-                      });
-                      setSaveError(undefined);
-                      setSaveNotice("");
+                      store.getState().dispatch(
+                        {
+                          type: "update",
+                          questionId: selectedQuestion.id,
+                          content: { title: event.currentTarget.value },
+                        },
+                        `question:${selectedQuestion.id}:title`,
+                      );
                     }}
                   />
                   <p className="text-xs text-muted-foreground">
@@ -357,15 +591,16 @@ export function FormBuilder({
                     value={selectedQuestion.description}
                     maxLength={2_000}
                     rows={4}
-                    disabled={!editable || isPending}
+                    disabled={!canEdit}
                     onChange={(event) => {
-                      dispatch({
-                        type: "update",
-                        questionId: selectedQuestion.id,
-                        content: { description: event.currentTarget.value },
-                      });
-                      setSaveError(undefined);
-                      setSaveNotice("");
+                      store.getState().dispatch(
+                        {
+                          type: "update",
+                          questionId: selectedQuestion.id,
+                          content: { description: event.currentTarget.value },
+                        },
+                        `question:${selectedQuestion.id}:description`,
+                      );
                     }}
                     className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60"
                   />
@@ -378,15 +613,13 @@ export function FormBuilder({
                     type="checkbox"
                     name="required"
                     checked={selectedQuestion.required}
-                    disabled={!editable || isPending}
+                    disabled={!canEdit}
                     onChange={(event) => {
-                      dispatch({
+                      store.getState().dispatch({
                         type: "update",
                         questionId: selectedQuestion.id,
                         content: { required: event.currentTarget.checked },
                       });
-                      setSaveError(undefined);
-                      setSaveNotice("");
                     }}
                     className="size-4 accent-primary"
                   />
@@ -395,17 +628,21 @@ export function FormBuilder({
                 <QuestionConfigEditor
                   key={selectedQuestion.id}
                   question={selectedQuestion}
-                  disabled={!editable || isPending}
-                  onConfigChange={(config) => {
-                    dispatch({
-                      type: "updateConfig",
-                      questionId: selectedQuestion.id,
-                      config,
-                    });
-                    setSaveError(undefined);
-                    setSaveNotice("");
+                  disabled={!canEdit}
+                  onConfigChange={(config, editGroupKey) => {
+                    store.getState().dispatch(
+                      {
+                        type: "updateConfig",
+                        questionId: selectedQuestion.id,
+                        config,
+                      },
+                      editGroupKey,
+                    );
                   }}
-                  onValidityChange={setHasInvalidConfigDraft}
+                  onValidityChange={(invalid) => {
+                    invalidDraftRef.current = invalid;
+                    setHasInvalidConfigDraft(invalid);
+                  }}
                 />
               </div>
             ) : (

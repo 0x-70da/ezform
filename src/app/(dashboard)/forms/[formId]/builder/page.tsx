@@ -51,7 +51,9 @@ export default async function FormBuilderPage({
     );
     return (
       <FormBuilder
+        key={`${session.user.id}:${form.id}`}
         formId={form.id}
+        userId={session.user.id}
         title={form.title}
         status={form.status}
         initialDefinition={stored.definition}
