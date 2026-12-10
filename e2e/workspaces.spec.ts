@@ -90,6 +90,9 @@ test("accepts a verified email invitation and enforces member role in the UI", a
   await expect(
     page.getByRole("heading", { name: "Research intake" }),
   ).toBeVisible();
+  const researchFormId = new URL(page.url()).pathname.split("/")[2];
+  if (!researchFormId)
+    throw new Error("Created form route did not include its id.");
 
   await page.goto("/workspaces");
   await page.getByLabel("Workspace name").fill("Private Workspace");
@@ -177,6 +180,20 @@ test("accepts a verified email invitation and enforces member role in the UI", a
     ).toHaveCount(0);
     await expect(
       inviteePage.getByRole("button", { name: "Duplicate as draft" }),
+    ).toHaveCount(0);
+    await inviteePage.goto(
+      new URL(`/forms/${researchFormId}/builder`, invitationUrl).href,
+    );
+    await expect(
+      inviteePage.getByText(
+        "You have read-only access to this form structure.",
+      ),
+    ).toBeVisible();
+    await expect(
+      inviteePage.getByRole("button", { name: "Save changes" }),
+    ).toHaveCount(0);
+    await expect(
+      inviteePage.getByRole("button", { name: /Short text/ }),
     ).toHaveCount(0);
 
     await inviteePage.goto(

@@ -22,7 +22,7 @@ test("creates, edits, duplicates, archives, restores, and deletes a form draft",
     page.getByText(/The structure is stored as a validated draft definition/i),
   ).toBeVisible();
   await expect(
-    page.getByText("No questions yet. The visual builder arrives in MVP-08."),
+    page.getByText("No questions yet. Add questions in the form builder."),
   ).toBeVisible();
 
   const detailsForm = page
@@ -87,7 +87,7 @@ test("shows and duplicates a seeded structure at mobile width", async ({
   const formId = page.url().match(/\/forms\/([0-9a-f-]+)$/)?.[1];
   expect(formId).toBeTruthy();
   await expect(
-    page.getByText("No questions yet. The visual builder arrives in MVP-08."),
+    page.getByText("No questions yet. Add questions in the form builder."),
   ).toBeVisible();
 
   const definition = {
@@ -219,6 +219,121 @@ test("shows and duplicates a seeded structure at mobile width", async ({
   await expect(
     sourceStructure.getByText(`Choose a plan ${unique}`, { exact: true }),
   ).toBeVisible();
+});
+
+test("builds, reorders, saves, and reloads a draft form", async ({
+  page,
+  request,
+}) => {
+  const email = `form-builder-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  const formTitle = `Builder ${unique}`;
+  const shortTitle = `Your name ${unique}`;
+  const choiceTitle = `Select a plan ${unique}`;
+  await registerAndVerify(page, request, email, "Builder Owner");
+
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(formTitle);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page.getByRole("heading", { name: formTitle })).toBeVisible();
+  await page.getByRole("link", { name: "Open builder" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder$/);
+  const formId = page.url().match(/\/forms\/([0-9a-f-]+)\/builder$/)?.[1];
+  if (!formId) throw new Error("Builder route did not include its form id.");
+  await expect(page.getByRole("heading", { name: formTitle })).toBeVisible();
+  await expect(
+    page.getByText("No questions yet", { exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: /Short text/ }).click();
+  await page.getByRole("button", { name: /Multiple choice/ }).click();
+  await page.getByLabel("Question title").fill(choiceTitle);
+  await page.getByLabel("Required question").check();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+
+  const choiceHandle = page.getByRole("button", {
+    name: `Reorder ${choiceTitle}`,
+  });
+  await choiceHandle.press("Space");
+  await choiceHandle.press("ArrowUp");
+  await choiceHandle.press("Space");
+
+  const questions = page.getByRole("list", { name: "Form questions" });
+  await expect(questions.getByRole("listitem").nth(0)).toContainText(
+    choiceTitle,
+  );
+  await expect(questions.getByRole("listitem").nth(1)).toContainText(
+    "Untitled question",
+  );
+
+  await page.getByRole("button", { name: "Duplicate question 1" }).click();
+  await expect(questions.getByRole("listitem")).toHaveCount(3);
+  await page.getByRole("button", { name: "Delete question 2" }).click();
+  await expect(questions.getByRole("listitem")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved. Revision 1.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  const persistedQuestions = page.getByRole("list", {
+    name: "Form questions",
+  });
+  await expect(persistedQuestions.getByRole("listitem")).toHaveCount(2);
+  await expect(persistedQuestions.getByRole("listitem").nth(0)).toContainText(
+    choiceTitle,
+  );
+  await expect(persistedQuestions.getByRole("listitem").nth(0)).toContainText(
+    "Required",
+  );
+  await expect(persistedQuestions.getByRole("listitem").nth(1)).toContainText(
+    "Untitled question",
+  );
+
+  const shortQuestion = persistedQuestions
+    .getByRole("listitem")
+    .filter({ hasText: "Short text" });
+  await shortQuestion.getByRole("button", { name: /Short text/ }).click();
+  await page.getByLabel("Question title").fill(shortTitle);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved. Revision 2.")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("list", { name: "Form questions" }).getByText(shortTitle),
+  ).toBeVisible();
+
+  const shortQuestionAfterReload = page
+    .getByRole("list", { name: "Form questions" })
+    .getByRole("listitem")
+    .filter({ hasText: "Short text" });
+  await shortQuestionAfterReload
+    .getByRole("button", { name: /Short text/ })
+    .click();
+  await page.getByLabel("Question title").fill(`Stale edit ${unique}`);
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await pool.query(
+      'UPDATE "forms" SET "definition_revision" = "definition_revision" + 1 WHERE "id" = $1::uuid',
+      [formId],
+    );
+  } finally {
+    await pool.end();
+  }
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(
+    page.getByText(
+      "This form changed since it was loaded. Reload to get the latest version.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Reload latest version" }),
+  ).toBeVisible();
+  await page.reload();
+  const latestShortQuestion = page
+    .getByRole("list", { name: "Form questions" })
+    .getByRole("listitem")
+    .filter({ hasText: "Short text" });
+  await latestShortQuestion.getByRole("button", { name: /Short text/ }).click();
+  await expect(page.getByLabel("Question title")).toHaveValue(shortTitle);
 });
 
 test("keeps form access workspace-scoped and blocks workspace deletion", async ({
