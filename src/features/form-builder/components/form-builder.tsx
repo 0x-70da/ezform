@@ -29,6 +29,7 @@ import {
 } from "@/app/(dashboard)/forms/actions";
 import { builderReducer } from "../builder-state";
 import { SortableQuestion } from "./sortable-question";
+import { QuestionConfigEditor } from "./question-config-editor";
 
 type FormBuilderProps = {
   formId: string;
@@ -59,15 +60,18 @@ export function FormBuilder({
     Extract<SaveBuilderDefinitionResult, { ok: false }> | undefined
   >();
   const [saveNotice, setSaveNotice] = useState("");
+  const [hasInvalidConfigDraft, setHasInvalidConfigDraft] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const dirty = JSON.stringify(state.definition) !== savedSnapshot;
+  const dirty =
+    JSON.stringify(state.definition) !== savedSnapshot || hasInvalidConfigDraft;
   const selectedQuestion =
     state.definition.questions.find(
       (question) => question.id === state.selectedQuestionId,
     ) ?? null;
   const canAddQuestion =
+    !hasInvalidConfigDraft &&
     state.definition.questions.length <
-    FORM_DEFINITION_LIMITS.questionsPerDefinition;
+      FORM_DEFINITION_LIMITS.questionsPerDefinition;
 
   function add(type: QuestionType) {
     dispatch({ type: "add", questionType: type });
@@ -76,7 +80,7 @@ export function FormBuilder({
   }
 
   function save() {
-    if (!editable || !dirty || isPending) return;
+    if (!editable || !dirty || isPending || hasInvalidConfigDraft) return;
     const definition = state.definition;
     setSaveError(undefined);
     setSaveNotice("");
@@ -139,7 +143,7 @@ export function FormBuilder({
             <Button
               type="button"
               onClick={save}
-              disabled={!dirty || isPending}
+              disabled={!dirty || isPending || hasInvalidConfigDraft}
               aria-busy={isPending}
             >
               {isPending ? (
@@ -244,7 +248,13 @@ export function FormBuilder({
             {state.definition.questions.length > 0 ? (
               <DragDropProvider
                 onDragEnd={(event) => {
-                  if (event.canceled || !editable || isPending) return;
+                  if (
+                    event.canceled ||
+                    !editable ||
+                    isPending ||
+                    hasInvalidConfigDraft
+                  )
+                    return;
                   const source = event.operation.source;
                   if (!isSortable(source)) return;
                   dispatch({
@@ -263,7 +273,7 @@ export function FormBuilder({
                       question={question}
                       index={index}
                       selected={question.id === state.selectedQuestionId}
-                      disabled={!editable || isPending}
+                      disabled={!editable || isPending || hasInvalidConfigDraft}
                       canDuplicate={canAddQuestion}
                       onSelect={() =>
                         dispatch({ type: "select", questionId: question.id })
@@ -304,8 +314,7 @@ export function FormBuilder({
               <h2>Question content</h2>
             </CardTitle>
             <CardDescription>
-              Edit the shared text and required setting. Type-specific settings
-              come later.
+              Edit shared question content and type-specific answer settings.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -383,6 +392,21 @@ export function FormBuilder({
                   />
                   Required question
                 </label>
+                <QuestionConfigEditor
+                  key={selectedQuestion.id}
+                  question={selectedQuestion}
+                  disabled={!editable || isPending}
+                  onConfigChange={(config) => {
+                    dispatch({
+                      type: "updateConfig",
+                      questionId: selectedQuestion.id,
+                      config,
+                    });
+                    setSaveError(undefined);
+                    setSaveNotice("");
+                  }}
+                  onValidityChange={setHasInvalidConfigDraft}
+                />
               </div>
             ) : (
               <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">

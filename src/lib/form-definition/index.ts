@@ -9,11 +9,16 @@ export {
   createQuestion,
 } from "./factories";
 export {
+  addQuestionOption,
   addQuestion,
   duplicateQuestion,
+  moveQuestionOption,
   moveQuestion,
+  removeQuestionOption,
   removeQuestion,
+  updateQuestionConfig,
   updateQuestion,
+  updateQuestionOptionLabel,
   type QuestionContent,
 } from "./mutations";
 export { InvalidFormDefinitionError, migrateFormDefinition } from "./migrate";
@@ -24,6 +29,7 @@ export {
   questionTypeIds,
   type QuestionConfig,
   type QuestionDefinition,
+  type QuestionOption,
   type QuestionType,
   type QuestionTypeDefinition,
 } from "./question-registry";

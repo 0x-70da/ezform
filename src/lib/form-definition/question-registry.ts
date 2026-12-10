@@ -63,6 +63,8 @@ const optionSchema = z.strictObject({
   label: optionLabelSchema,
 });
 
+export type QuestionOption = z.infer<typeof optionSchema>;
+
 function addDuplicateIdIssues(
   ids: readonly string[],
   context: z.RefinementCtx,
