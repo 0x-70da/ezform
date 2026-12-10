@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@/lib/auth-client";
@@ -16,6 +16,7 @@ export function LoginForm({
   callbackURL?: string;
 }) {
   const [isResending, setIsResending] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const [status, setStatus] = useState<{
     message: string;
     variant: "error" | "success";
@@ -24,6 +25,8 @@ export function LoginForm({
     resolver: zodResolver(signInSchema),
     defaultValues: { email: "", password: "" },
   });
+
+  useEffect(() => setIsReady(true), []);
 
   const signIn = form.handleSubmit(async ({ email, password }) => {
     setStatus(null);
@@ -96,7 +99,7 @@ export function LoginForm({
   };
 
   return (
-    <form noValidate onSubmit={signIn} className="space-y-5">
+    <form method="post" noValidate onSubmit={signIn} className="space-y-5">
       <FormField
         label="Email"
         type="email"
@@ -126,7 +129,7 @@ export function LoginForm({
       ) : null}
       <button
         type="submit"
-        disabled={form.formState.isSubmitting}
+        disabled={!isReady || form.formState.isSubmitting}
         className={submitButtonClass}
       >
         {form.formState.isSubmitting ? "Signing in…" : "Sign in"}

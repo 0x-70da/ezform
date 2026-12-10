@@ -65,7 +65,12 @@ export function ResetPasswordForm({ token }: { token?: string }) {
   });
 
   return (
-    <form noValidate onSubmit={resetPassword} className="space-y-5">
+    <form
+      method="post"
+      noValidate
+      onSubmit={resetPassword}
+      className="space-y-5"
+    >
       <FormField
         label="New password"
         type="password"

@@ -1,0 +1,110 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "68f315b2-8420-4708-a01a-415bdd2c956d",
+  "prevIds": [
+    "a1079533-bef1-43cb-b448-c9b2d6d37756"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "forms",
+        "draft_definition"
+      ],
+      "writes": [
+        "s|col|public.forms.draft_definition",
+        "n|col|public.forms.draft_definition",
+        "e|col|public.forms.draft_definition"
+      ],
+      "reads": [
+        "n|tbl|public.forms",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "forms",
+        "definition_revision"
+      ],
+      "writes": [
+        "s|col|public.forms.definition_revision",
+        "n|col|public.forms.definition_revision",
+        "e|col|public.forms.definition_revision"
+      ],
+      "reads": [
+        "n|tbl|public.forms",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "forms"
+      ],
+      "writes": [
+        "s|ck|public.forms.forms_definition_revision_nonnegative_check",
+        "n|ck|public.forms.forms_definition_revision_nonnegative_check",
+        "e|ck|public.forms.forms_definition_revision_nonnegative_check",
+        "n|con|public.forms.forms_definition_revision_nonnegative_check"
+      ],
+      "reads": [
+        "n|tbl|public.forms",
+        "n|sch|public",
+        "n|col|public.forms.definition_revision"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "forms",
+        "name": "draft_definition",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"schemaVersion\":1,\"settings\":{\"layout\":\"conversational\",\"showProgress\":true,\"allowBackNavigation\":true},\"theme\":{\"preset\":\"default\",\"primaryColor\":\"#0f766e\",\"backgroundColor\":\"#ffffff\",\"textColor\":\"#0f172a\"},\"welcomeScreen\":{\"enabled\":false,\"title\":\"\",\"description\":\"\"},\"questions\":[],\"thankYouScreen\":{\"title\":\"Thank you\",\"description\":\"\"}}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "forms",
+        "name": "definition_revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "forms",
+        "name": "forms_definition_revision_nonnegative_check",
+        "value": "\"definition_revision\" >= 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+projectName: FormFlow MVP-07
+buildName: FormFlow MVP-07
+browserstackLocal: true
+testObservability: true
+browserstackAutomation: true
+parallelsPerPlatform: 1
+platforms:
+  - os: Windows
+    osVersion: "11"
+    browserName: chrome
+    browserVersion: latest

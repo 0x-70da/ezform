@@ -1,0 +1,3 @@
+ALTER TABLE "forms" ADD COLUMN "draft_definition" jsonb DEFAULT '{"schemaVersion":1,"settings":{"layout":"conversational","showProgress":true,"allowBackNavigation":true},"theme":{"preset":"default","primaryColor":"#0f766e","backgroundColor":"#ffffff","textColor":"#0f172a"},"welcomeScreen":{"enabled":false,"title":"","description":""},"questions":[],"thankYouScreen":{"title":"Thank you","description":""}}' NOT NULL;--> statement-breakpoint
+ALTER TABLE "forms" ADD COLUMN "definition_revision" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "forms" ADD CONSTRAINT "forms_definition_revision_nonnegative_check" CHECK ("definition_revision" >= 0);

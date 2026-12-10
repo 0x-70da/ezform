@@ -1,6 +1,13 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
+import {
+  cloneFormDefinitionForDuplicate,
+  createEmptyFormDefinition,
+  InvalidFormDefinitionError,
+  migrateFormDefinition,
+  type FormDefinition,
+} from "@/lib/form-definition";
 import { db } from "@/server/db/client";
 import {
   forms,
@@ -20,13 +27,28 @@ type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Executor = typeof db | DbTransaction;
 const PAGE_SIZE = 20;
 
+const formMetadataColumns = {
+  id: forms.id,
+  workspaceId: forms.workspaceId,
+  title: forms.title,
+  description: forms.description,
+  slug: forms.slug,
+  status: forms.status,
+  createdBy: forms.createdBy,
+  createdAt: forms.createdAt,
+  updatedAt: forms.updatedAt,
+  publishedAt: forms.publishedAt,
+} as const;
+
 export type FormErrorCode =
   | "NOT_FOUND"
   | "FORBIDDEN"
   | "INVALID_INPUT"
   | "SLUG_TAKEN"
   | "INVALID_TRANSITION"
-  | "CONFIRMATION_REQUIRED";
+  | "CONFIRMATION_REQUIRED"
+  | "CONFLICT"
+  | "INVALID_DEFINITION";
 
 export class FormError extends Error {
   constructor(
@@ -73,6 +95,20 @@ async function lockWorkspace(transaction: DbTransaction, workspaceId: string) {
     .for("update")
     .limit(1);
   if (!workspace) throw new FormError("NOT_FOUND", "Workspace was not found.");
+}
+
+function parseStoredFormDefinition(value: unknown): FormDefinition {
+  try {
+    return migrateFormDefinition(value);
+  } catch (error) {
+    if (error instanceof InvalidFormDefinitionError) {
+      throw new FormError(
+        "INVALID_DEFINITION",
+        "This form's structure could not be loaded.",
+      );
+    }
+    throw error;
+  }
 }
 
 function slugify(title: string) {
@@ -157,7 +193,7 @@ export async function listForms(
   const where = and(...filters);
   const [rows, [count]] = await Promise.all([
     db
-      .select()
+      .select(formMetadataColumns)
       .from(forms)
       .where(where)
       .orderBy(desc(forms.updatedAt), desc(forms.id))
@@ -183,12 +219,119 @@ export async function getForm(
 ) {
   await authorize(db, userId, workspaceId, "view");
   const [form] = await db
-    .select()
+    .select(formMetadataColumns)
     .from(forms)
     .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
     .limit(1);
   if (!form) throw new FormError("NOT_FOUND", "Form was not found.");
   return form;
+}
+
+export async function getFormDefinition(
+  userId: string,
+  workspaceId: string,
+  formId: string,
+): Promise<{
+  definition: FormDefinition;
+  revision: number;
+  status: FormStatus;
+}> {
+  await authorize(db, userId, workspaceId, "view");
+  const [form] = await db
+    .select({
+      definition: forms.draftDefinition,
+      revision: forms.definitionRevision,
+      status: forms.status,
+    })
+    .from(forms)
+    .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
+    .limit(1);
+  if (!form) throw new FormError("NOT_FOUND", "Form was not found.");
+  return {
+    definition: parseStoredFormDefinition(form.definition),
+    revision: form.revision,
+    status: form.status,
+  };
+}
+
+export async function saveFormDefinition(
+  userId: string,
+  workspaceId: string,
+  formId: string,
+  input: { definition: unknown; expectedRevision: number },
+): Promise<{
+  definition: FormDefinition;
+  revision: number;
+}> {
+  if (
+    !Number.isSafeInteger(input.expectedRevision) ||
+    input.expectedRevision < 0
+  ) {
+    throw new FormError(
+      "INVALID_INPUT",
+      "The expected definition revision must be a non-negative integer.",
+    );
+  }
+
+  let definition: FormDefinition;
+  try {
+    definition = migrateFormDefinition(input.definition);
+  } catch (error) {
+    if (error instanceof InvalidFormDefinitionError) {
+      throw new FormError(
+        "INVALID_DEFINITION",
+        "The form definition is invalid.",
+      );
+    }
+    throw error;
+  }
+
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, workspaceId);
+    await authorize(tx, userId, workspaceId, "update");
+    const [form] = await tx
+      .select({
+        revision: forms.definitionRevision,
+        status: forms.status,
+      })
+      .from(forms)
+      .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
+      .limit(1);
+    if (!form) throw new FormError("NOT_FOUND", "Form was not found.");
+    if (form.status === "PUBLISHED" || form.status === "CLOSED")
+      throw new FormError(
+        "INVALID_TRANSITION",
+        "Published forms cannot be edited in this milestone.",
+      );
+    if (form.revision !== input.expectedRevision)
+      throw new FormError(
+        "CONFLICT",
+        "The form definition changed since it was loaded.",
+      );
+
+    const [updated] = await tx
+      .update(forms)
+      .set({
+        draftDefinition: definition,
+        definitionRevision: sql`${forms.definitionRevision} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(forms.id, formId),
+          eq(forms.workspaceId, workspaceId),
+          eq(forms.definitionRevision, input.expectedRevision),
+        ),
+      )
+      .returning({ revision: forms.definitionRevision });
+    if (!updated)
+      throw new FormError(
+        "CONFLICT",
+        "The form definition changed since it was loaded.",
+      );
+
+    return { definition, revision: updated.revision };
+  });
 }
 
 export async function createForm(
@@ -210,6 +353,8 @@ export async function createForm(
             title: input.title,
             description: input.description,
             slug,
+            draftDefinition: createEmptyFormDefinition(),
+            definitionRevision: 0,
           })
           .returning();
         return form!;
@@ -229,7 +374,7 @@ export async function updateForm(
       await lockWorkspace(tx, workspaceId);
       await authorize(tx, userId, workspaceId, "update");
       const [form] = await tx
-        .select()
+        .select({ status: forms.status })
         .from(forms)
         .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
         .limit(1);
@@ -262,11 +407,18 @@ export async function duplicateForm(
         await lockWorkspace(tx, workspaceId);
         await authorize(tx, userId, workspaceId, "duplicate");
         const [source] = await tx
-          .select()
+          .select({
+            title: forms.title,
+            description: forms.description,
+            definition: forms.draftDefinition,
+          })
           .from(forms)
           .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
           .limit(1);
         if (!source) throw new FormError("NOT_FOUND", "Form was not found.");
+        const definition = cloneFormDefinitionForDuplicate(
+          parseStoredFormDefinition(source.definition),
+        );
         const [copy] = await tx
           .insert(forms)
           .values({
@@ -276,6 +428,8 @@ export async function duplicateForm(
             description: source.description,
             slug: uniqueSlug(`${slugify(source.title)}-copy`.slice(0, 64)),
             status: "DRAFT",
+            draftDefinition: definition,
+            definitionRevision: 0,
           })
           .returning();
         return copy!;
@@ -294,7 +448,7 @@ async function transitionForm(
     await lockWorkspace(tx, workspaceId);
     await authorize(tx, userId, workspaceId, action);
     const [form] = await tx
-      .select()
+      .select({ status: forms.status })
       .from(forms)
       .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
       .limit(1);
@@ -343,7 +497,7 @@ export async function deleteForm(
     await lockWorkspace(tx, workspaceId);
     await authorize(tx, userId, workspaceId, "delete");
     const [form] = await tx
-      .select()
+      .select({ status: forms.status })
       .from(forms)
       .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
       .limit(1);

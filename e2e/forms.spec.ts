@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { Pool } from "pg";
 import { registerAndVerify } from "./helpers";
 
 test("creates, edits, duplicates, archives, restores, and deletes a form draft", async ({
@@ -18,7 +19,10 @@ test("creates, edits, duplicates, archives, restores, and deletes a form draft",
     page.getByRole("heading", { name: `Contact ${unique}` }),
   ).toBeVisible();
   await expect(
-    page.getByText(/drafts currently store metadata only/i),
+    page.getByText(/The structure is stored as a validated draft definition/i),
+  ).toBeVisible();
+  await expect(
+    page.getByText("No questions yet. The visual builder arrives in MVP-08."),
   ).toBeVisible();
 
   const detailsForm = page
@@ -66,6 +70,155 @@ test("creates, edits, duplicates, archives, restores, and deletes a form draft",
   await expect(
     page.getByRole("link", { name: `Support ${unique} copy` }),
   ).toHaveCount(0);
+});
+
+test("shows and duplicates a seeded structure at mobile width", async ({
+  page,
+  request,
+}) => {
+  const email = `forms-structure-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  await registerAndVerify(page, request, email, "Structure Owner");
+
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(`Structure ${unique}`);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+$/);
+  const formId = page.url().match(/\/forms\/([0-9a-f-]+)$/)?.[1];
+  expect(formId).toBeTruthy();
+  await expect(
+    page.getByText("No questions yet. The visual builder arrives in MVP-08."),
+  ).toBeVisible();
+
+  const definition = {
+    schemaVersion: 1,
+    settings: {
+      layout: "classic",
+      showProgress: true,
+      allowBackNavigation: true,
+    },
+    theme: {
+      preset: "default",
+      primaryColor: "#0f766e",
+      backgroundColor: "#ffffff",
+      textColor: "#0f172a",
+    },
+    welcomeScreen: { enabled: false, title: "", description: "" },
+    questions: [
+      {
+        id: randomUUID(),
+        type: "SHORT_TEXT",
+        title: `Your name ${unique}`,
+        description: "",
+        required: true,
+        config: { placeholder: "", minLength: null, maxLength: null },
+      },
+      {
+        id: randomUUID(),
+        type: "MULTIPLE_CHOICE",
+        title: `Choose a plan ${unique}`,
+        description: "",
+        required: false,
+        config: {
+          options: [
+            { id: randomUUID(), label: "Starter" },
+            { id: randomUUID(), label: "Team" },
+          ],
+        },
+      },
+    ],
+    thankYouScreen: { title: "Thank you", description: "" },
+  };
+
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await pool.query(
+      'UPDATE "forms" SET "draft_definition" = $1::jsonb WHERE "id" = $2::uuid',
+      [JSON.stringify(definition), formId],
+    );
+  } finally {
+    await pool.end();
+  }
+
+  await page.goto(`/forms/${formId}`);
+  const structureCard = page.locator('[data-slot="card"]:visible').filter({
+    has: page.locator('[data-slot="card-title"]', { hasText: "Structure" }),
+  });
+  const structure = structureCard.locator("ol");
+  await expect(structure.locator("li")).toHaveCount(2);
+  await expect(
+    structure.locator("li").nth(0).locator("span").first(),
+  ).toHaveText("1.");
+  await expect(
+    structure
+      .locator("li")
+      .nth(0)
+      .getByText(`Your name ${unique}`, { exact: true }),
+  ).toBeVisible();
+  await expect(structure.locator("li").nth(0)).toContainText("Short text");
+  await expect(structure.locator("li").nth(0)).toContainText("Required");
+  await expect(
+    structure.locator("li").nth(1).locator("span").first(),
+  ).toHaveText("2.");
+  await expect(
+    structure
+      .locator("li")
+      .nth(1)
+      .getByText(`Choose a plan ${unique}`, { exact: true }),
+  ).toBeVisible();
+  await expect(structure.locator("li").nth(1)).toContainText("Multiple choice");
+  await expect(
+    page.getByText("Classic layout", { exact: false }),
+  ).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  await page.getByRole("button", { name: "Duplicate as draft" }).click();
+  await expect(
+    page.getByRole("heading", { name: `Structure ${unique} copy` }),
+  ).toBeVisible();
+  const duplicateStructureCard = page
+    .locator('[data-slot="card"]:visible')
+    .filter({
+      has: page.locator('[data-slot="card-title"]', { hasText: "Structure" }),
+    });
+  const duplicateStructure = duplicateStructureCard.locator("ol");
+  await expect(duplicateStructure.locator("li")).toHaveCount(2);
+  await expect(
+    duplicateStructure
+      .locator("li")
+      .nth(0)
+      .getByText(`Your name ${unique}`, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    duplicateStructure
+      .locator("li")
+      .nth(1)
+      .getByText(`Choose a plan ${unique}`, { exact: true }),
+  ).toBeVisible();
+
+  await page.goto(`/forms/${formId}`);
+  await expect(
+    page.getByRole("heading", { name: `Structure ${unique}` }),
+  ).toBeVisible();
+  const sourceStructure = page
+    .locator('[data-slot="card"]:visible')
+    .filter({
+      has: page.locator('[data-slot="card-title"]', { hasText: "Structure" }),
+    })
+    .locator("ol");
+  await expect(sourceStructure.locator("li")).toHaveCount(2);
+  await expect(
+    sourceStructure.getByText(`Your name ${unique}`, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    sourceStructure.getByText(`Choose a plan ${unique}`, { exact: true }),
+  ).toBeVisible();
 });
 
 test("keeps form access workspace-scoped and blocks workspace deletion", async ({

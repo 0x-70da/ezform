@@ -50,7 +50,12 @@ export function ForgotPasswordForm() {
   });
 
   return (
-    <form noValidate onSubmit={requestReset} className="space-y-5">
+    <form
+      method="post"
+      noValidate
+      onSubmit={requestReset}
+      className="space-y-5"
+    >
       <FormField
         label="Email"
         type="email"

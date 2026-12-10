@@ -31,6 +31,8 @@ const messages: Record<string, string> = {
   not_found: "That form is no longer available.",
   invalid_transition: "That lifecycle action is not available for this form.",
   confirmation_required: "Type DELETE in the confirmation field to continue.",
+  conflict: "This form changed since you loaded it. Reload and try again.",
+  invalid_definition: "This form's structure could not be loaded.",
 };
 
 export default async function FormsPage({
@@ -64,7 +66,7 @@ export default async function FormsPage({
           <p className="text-sm text-muted-foreground">{active.name}</p>
           <h1 className="text-3xl font-semibold tracking-tight">Forms</h1>
           <p className="mt-1 text-muted-foreground">
-            Manage drafts and form metadata.
+            Manage drafts, their structure, and metadata.
           </p>
         </div>
       </header>
@@ -89,7 +91,7 @@ export default async function FormsPage({
           <CardHeader>
             <CardTitle>Create a form</CardTitle>
             <CardDescription>
-              New forms start as metadata-only drafts.
+              New forms start as drafts with a validated empty structure.
             </CardDescription>
           </CardHeader>
           <CardContent>

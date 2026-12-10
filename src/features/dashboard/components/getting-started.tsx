@@ -38,8 +38,8 @@ export function GettingStarted({
             </EmptyMedia>
             <EmptyTitle>No forms yet</EmptyTitle>
             <EmptyDescription>
-              Drafts contain metadata only. The form builder and publishing
-              arrive in later milestones.
+              Drafts store a validated form structure. The visual builder,
+              publishing, and responses arrive in later milestones.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
