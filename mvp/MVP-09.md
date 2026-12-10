@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned. This MVP extends the existing Form Builder so an authorized editor can configure the fields specific to each registered question type. It builds on the validated v1 definition and manual, revision-aware save flow delivered in MVP-07 and MVP-08.
+Implemented on `feat/mvp-09-question-configuration`.
 
 ## Product outcome
 
@@ -169,7 +169,49 @@ No schema change is expected. If implementation reveals a required schema change
 
 ## Delivery record
 
-To be filled in after implementation: branch/commit(s), changed files, dependency and migration status, BrowserStack build link if run, and actual check results.
+### Summary and architecture
+
+Implemented schema-backed configuration controls for all 13 registered question types. Configuration edits and choice-option operations use immutable helpers and the existing shared builder state; save validation continues through the canonical definition schema and revision-aware save action. Invalid drafts remain visible and block save until corrected. Choice option IDs remain stable through edits and reordering.
+
+No new dependencies, database changes, migrations, API endpoints, or changes to the v1 definition envelope were needed. The README now documents the editor behavior.
+
+### Files changed
+
+- `src/lib/form-definition/mutations.ts`, `question-registry.ts`, and `index.ts`: typed immutable configuration and option operations.
+- `src/features/form-builder/builder-state.ts` and `components/question-config-editor.tsx`: reducer actions and controls for each registered type.
+- `src/features/form-builder/components/form-builder.tsx`: editor integration and validation/save state.
+- `src/lib/form-definition/mutations.test.ts` and `src/features/form-builder/builder-state.test.ts`: mutation and reducer coverage.
+- `e2e/forms.spec.ts`: configuration, persistence, invalid draft, conflict, keyboard, and mobile coverage.
+- `README.md`: builder configuration documentation.
+
+### Documentation and dependencies
+
+Read `building-components`, `vercel-react-best-practices`, and `shadcn` skills. Read the installed Next.js App Router guidance and consulted current official React, shadcn, and BrowserStack Playwright documentation. Context7 and BrowserStack MCP tools were unavailable in this environment; BrowserStack Automate was run through the installed Playwright SDK instead. No package changes.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Format (`pnpm format:check`) | PASS |
+| TypeScript (`pnpm typecheck`) | PASS |
+| Lint (`pnpm lint`) | PASS |
+| Unit/integration (`pnpm test`) | PASS, 73 passed and 11 DB-gated skipped |
+| DB integration (`RUN_DB_INTEGRATION_TESTS=1 pnpm test`) | PASS, 84/84 |
+| Database sanity (`pnpm db:check`) | PASS |
+| Local browser E2E (`pnpm test:e2e`) | PASS, 17/17; focused editor/conflict journeys also passed after final accessibility adjustment |
+| BrowserStack Automate | PASS, 17/17 on Windows 11 / latest Chrome ([build report](https://automate.browserstack.com/dashboard/v2/builds/3a85478964425b9194ab7aab2584dfe01705ad72)) |
+| Production build (`pnpm build`) | PASS |
+
+### Security review and remaining issues
+
+The existing server action/service remains the authorization and validation boundary; this MVP did not change it. Viewer controls remain read-only in the UI, and current permission E2E coverage passed. No known MVP-09 issues remain. The BrowserStack run emitted a warning that its optional accessibility automation session was unavailable; Playwright browser tests themselves completed successfully.
+
+### Commits
+
+- `39cc55c docs(mvp-09): add question configuration plan`
+- Implementation, E2E coverage, and this delivery record are committed separately as part of this delivery.
+
+The feature branch is pushed to `origin` after verification.
 
 ## Next MVP
 
