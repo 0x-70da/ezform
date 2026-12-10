@@ -8,6 +8,14 @@ export {
   createEmptyFormDefinition,
   createQuestion,
 } from "./factories";
+export {
+  addQuestion,
+  duplicateQuestion,
+  moveQuestion,
+  removeQuestion,
+  updateQuestion,
+  type QuestionContent,
+} from "./mutations";
 export { InvalidFormDefinitionError, migrateFormDefinition } from "./migrate";
 export {
   getQuestionTypeDefinition,

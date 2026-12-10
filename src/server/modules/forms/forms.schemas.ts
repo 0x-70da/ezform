@@ -61,6 +61,15 @@ export const listFormsSchema = z.object({
 
 export const formIdSchema = z.string().uuid();
 
+export const saveFormDefinitionActionSchema = z.strictObject({
+  formId: formIdSchema,
+  expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  definition: z.unknown().refine((value) => value !== undefined),
+});
+
 export type CreateFormInput = z.infer<typeof createFormSchema>;
 export type UpdateFormInput = z.infer<typeof updateFormSchema>;
 export type ListFormsInput = z.infer<typeof listFormsSchema>;
+export type SaveFormDefinitionActionInput = z.infer<
+  typeof saveFormDefinitionActionSchema
+>;

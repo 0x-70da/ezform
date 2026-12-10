@@ -11,12 +11,14 @@ import {
   duplicateForm,
   FormError,
   restoreForm,
+  saveFormDefinition,
   updateForm,
 } from "@/server/modules/forms/forms.service";
 import {
   createFormSchema,
   formIdSchema,
   updateFormSchema,
+  saveFormDefinitionActionSchema,
 } from "@/server/modules/forms/forms.schemas";
 
 function value(data: FormData, key: string) {
@@ -125,4 +127,70 @@ export async function restoreFormAction(data: FormData) {
 }
 export async function deleteFormAction(data: FormData) {
   return runLifecycle(data, "delete");
+}
+
+export type SaveBuilderDefinitionResult =
+  | { ok: true; revision: number }
+  | {
+      ok: false;
+      code:
+        | "INVALID_INPUT"
+        | "INVALID_DEFINITION"
+        | "FORBIDDEN"
+        | "NOT_FOUND"
+        | "CONFLICT"
+        | "INVALID_TRANSITION";
+      message: string;
+    };
+
+const saveDefinitionMessages: Record<
+  Extract<SaveBuilderDefinitionResult, { ok: false }>["code"],
+  string
+> = {
+  INVALID_INPUT:
+    "The save request was invalid. Reload this page and try again.",
+  INVALID_DEFINITION:
+    "The form structure is invalid. Review your edits and try again.",
+  FORBIDDEN: "You do not have permission to edit this form.",
+  NOT_FOUND: "This form is no longer available.",
+  CONFLICT:
+    "This form changed since it was loaded. Reload to get the latest version.",
+  INVALID_TRANSITION: "This form can no longer be edited.",
+};
+
+export async function saveBuilderDefinitionAction(
+  input: unknown,
+): Promise<SaveBuilderDefinitionResult> {
+  const parsed = saveFormDefinitionActionSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "INVALID_INPUT",
+      message: saveDefinitionMessages.INVALID_INPUT,
+    };
+  }
+
+  const session = await requireSession();
+  const { active } = await getWorkspaceContext(session.user.id);
+  try {
+    const saved = await saveFormDefinition(
+      session.user.id,
+      active.id,
+      parsed.data.formId,
+      {
+        definition: parsed.data.definition,
+        expectedRevision: parsed.data.expectedRevision,
+      },
+    );
+    revalidatePath("/forms");
+    revalidatePath(`/forms/${parsed.data.formId}`);
+    revalidatePath(`/forms/${parsed.data.formId}/builder`);
+    return { ok: true, revision: saved.revision };
+  } catch (error) {
+    if (error instanceof FormError && error.code in saveDefinitionMessages) {
+      const code = error.code as keyof typeof saveDefinitionMessages;
+      return { ok: false, code, message: saveDefinitionMessages[code] };
+    }
+    throw error;
+  }
 }
