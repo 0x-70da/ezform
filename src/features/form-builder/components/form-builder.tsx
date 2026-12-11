@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable } from "@dnd-kit/react/sortable";
-import { ArrowLeft, Plus, Redo2, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowLeft, Eye, Plus, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -42,6 +42,7 @@ import { createAutosaveCoordinator } from "../autosave";
 import { SortableQuestion } from "./sortable-question";
 import { QuestionConfigEditor } from "./question-config-editor";
 import { AppearanceEditor } from "./appearance-editor";
+import { PublishReadinessPanel } from "./publish-readiness";
 
 type FormBuilderProps = {
   formId: string;
@@ -99,6 +100,16 @@ export function FormBuilder({
     !hasInvalidConfigDraft &&
     state.definition.questions.length <
       FORM_DEFINITION_LIMITS.questionsPerDefinition;
+  // Preview renders the last saved definition, so it stays unavailable
+  // while the editor holds unsaved or invalid work (save status shows why).
+  const previewDisabled =
+    editable &&
+    (documentDirty ||
+      hasInvalidConfigDraft ||
+      hasInvalidThemeDraft ||
+      isPending ||
+      state.saveStatus === "error" ||
+      state.saveStatus === "conflict");
 
   useEffect(() => {
     if (!editable) {
@@ -335,6 +346,25 @@ export function FormBuilder({
           >
             {saveStatusText}
           </p>
+          {previewDisabled ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled
+              title="Preview shows the last saved version — wait for saving to finish"
+            >
+              <Eye data-icon="inline-start" aria-hidden="true" />
+              Preview
+            </Button>
+          ) : (
+            <Link
+              href={`/forms/${formId}/preview`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Eye data-icon="inline-start" aria-hidden="true" />
+              Preview
+            </Link>
+          )}
           {editable ? (
             <div className="flex items-center gap-2">
               <Button
@@ -436,6 +466,15 @@ export function FormBuilder({
           You have read-only access to this form structure.
         </p>
       ) : null}
+
+      <PublishReadinessPanel
+        definition={state.definition}
+        formTitle={title}
+        hasInvalidConfigDraft={hasInvalidConfigDraft}
+        onSelectQuestion={(questionId) =>
+          store.getState().dispatch({ type: "select", questionId })
+        }
+      />
 
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(220px,0.8fr)_minmax(320px,1.4fr)_minmax(260px,1fr)]">
         {editable ? (

@@ -4,7 +4,10 @@ import {
   calculateContrastRatio,
   createEmptyFormDefinition,
   formDefinitionSchema,
+  getThemeBorderRadius,
   getThemeContrastIssues,
+  getThemeFontSize,
+  getThemeFontStack,
   parseHexColor,
   themePresetDefinitions,
   themePresetV2Values,
@@ -125,5 +128,21 @@ describe("contrast helpers", () => {
         (issue) => issue.field,
       ),
     ).toContain("secondaryColor");
+  });
+});
+
+describe("theme style mappings", () => {
+  it("maps every enum value to a non-empty allowlisted style", () => {
+    for (const fontFamily of ["system", "serif", "sans", "mono"] as const) {
+      expect(getThemeFontStack(fontFamily).length).toBeGreaterThan(0);
+    }
+    expect(getThemeFontStack("serif")).toContain("Georgia");
+    for (const scale of ["compact", "standard", "large"] as const) {
+      expect(getThemeFontSize(scale)).toMatch(/rem$/);
+    }
+    expect(getThemeBorderRadius("none")).toBe("0");
+    expect(getThemeBorderRadius("large")).not.toBe(
+      getThemeBorderRadius("small"),
+    );
   });
 });

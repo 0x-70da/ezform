@@ -91,6 +91,47 @@ export const themePresetDefinitions: Record<
   },
 };
 
+const FONT_STACKS: Record<FormDefinitionTheme["fontFamily"], string> = {
+  system: "ui-sans-serif, system-ui, sans-serif",
+  serif: 'Georgia, "Times New Roman", serif',
+  sans: '"Helvetica Neue", Arial, ui-sans-serif, sans-serif',
+  mono: 'ui-monospace, "SF Mono", Menlo, monospace',
+};
+
+const FONT_SIZES: Record<FormDefinitionTheme["fontScale"], string> = {
+  compact: "0.875rem",
+  standard: "1rem",
+  large: "1.125rem",
+};
+
+const BORDER_RADII: Record<FormDefinitionTheme["borderRadius"], string> = {
+  none: "0",
+  small: "0.25rem",
+  medium: "0.5rem",
+  large: "0.75rem",
+};
+
+/** Allowlisted CSS font stack for a theme font-family choice. */
+export function getThemeFontStack(
+  fontFamily: FormDefinitionTheme["fontFamily"],
+): string {
+  return FONT_STACKS[fontFamily];
+}
+
+/** Allowlisted base font size for a theme type-scale choice. */
+export function getThemeFontSize(
+  scale: FormDefinitionTheme["fontScale"],
+): string {
+  return FONT_SIZES[scale];
+}
+
+/** Allowlisted corner radius for a theme border-radius choice. */
+export function getThemeBorderRadius(
+  radius: FormDefinitionTheme["borderRadius"],
+): string {
+  return BORDER_RADII[radius];
+}
+
 export function parseHexColor(
   color: string,
 ): { r: number; g: number; b: number } | null {

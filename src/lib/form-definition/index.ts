@@ -48,10 +48,19 @@ export {
 } from "./schema";
 export {
   calculateContrastRatio,
+  getThemeBorderRadius,
   getThemeContrastIssues,
+  getThemeFontSize,
+  getThemeFontStack,
   parseHexColor,
   relativeLuminance,
   themePresetDefinitions,
   type ThemeContrastField,
   type ThemeContrastIssue,
 } from "./theme";
+export {
+  validateForPublishing,
+  type PublishIssue,
+  type PublishIssueCode,
+  type PublishReadiness,
+} from "./publish-validation";
