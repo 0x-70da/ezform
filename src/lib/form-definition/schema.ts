@@ -7,8 +7,9 @@ import {
   questionTitleSchema,
   screenDescriptionSchema,
   screenTitleSchema,
-  themePresetSchema,
+  themePresetV2Values,
 } from "./question-registry";
+import { getThemeContrastIssues } from "./theme";
 
 const settingsSchema = z.strictObject({
   layout: z.enum(["conversational", "classic"]),
@@ -16,12 +17,46 @@ const settingsSchema = z.strictObject({
   allowBackNavigation: z.boolean(),
 });
 
-const themeSchema = z.strictObject({
-  preset: themePresetSchema,
-  primaryColor: colorSchema,
-  backgroundColor: colorSchema,
-  textColor: colorSchema,
-});
+const fontFamilySchema = z.enum(["system", "serif", "sans", "mono"]);
+const fontScaleSchema = z.enum(["compact", "standard", "large"]);
+const buttonStyleSchema = z.enum(["solid", "outline", "pill"]);
+const borderRadiusSchema = z.enum(["none", "small", "medium", "large"]);
+const inputStyleSchema = z.enum(["underline", "outline", "filled"]);
+const progressStyleSchema = z.enum(["bar", "steps", "minimal"]);
+
+const themePresetV2Schema = z.enum(themePresetV2Values);
+
+const themeSchema = z
+  .strictObject({
+    preset: themePresetV2Schema,
+    primaryColor: colorSchema,
+    secondaryColor: colorSchema,
+    backgroundColor: colorSchema,
+    textColor: colorSchema,
+    fontFamily: fontFamilySchema,
+    fontScale: fontScaleSchema,
+    buttonStyle: buttonStyleSchema,
+    borderRadius: borderRadiusSchema,
+    inputStyle: inputStyleSchema,
+    progressStyle: progressStyleSchema,
+  })
+  .superRefine((theme, context) => {
+    for (const issue of getThemeContrastIssues(theme)) {
+      const label =
+        issue.field === "textColor"
+          ? "Text"
+          : issue.field === "primaryColor"
+            ? "Primary color"
+            : "Secondary color";
+      const standard =
+        issue.minimum === 4.5 ? "WCAG AA 4.5:1" : "3:1 for UI elements";
+      context.addIssue({
+        code: "custom",
+        path: [issue.field],
+        message: `${label} contrast ratio is ${issue.ratio.toFixed(2)}:1 (below ${standard}).`,
+      });
+    }
+  });
 
 const screenSchema = z.strictObject({
   title: screenTitleSchema,

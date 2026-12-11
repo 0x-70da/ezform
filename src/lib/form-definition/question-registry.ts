@@ -58,6 +58,18 @@ const colorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, "Use a #RRGGBB color value.");
 
+// v2 theme preset values (strict enum for validated definitions)
+export const themePresetV2Values = [
+  "light",
+  "dark",
+  "minimal",
+  "modern",
+  "professional",
+  "custom",
+] as const;
+
+export type ThemePresetV2 = (typeof themePresetV2Values)[number];
+
 const optionSchema = z.strictObject({
   id: z.uuid(),
   label: optionLabelSchema,

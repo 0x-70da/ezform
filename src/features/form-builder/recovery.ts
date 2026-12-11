@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   formDefinitionSchema,
+  migrateFormDefinition,
   type FormDefinition,
 } from "@/lib/form-definition";
 
@@ -55,11 +56,17 @@ export function parseRecoveryRecord(
     if (typeof parsed !== "object" || parsed === null) return null;
     const value = parsed as Record<string, unknown>;
     const metadata = recoveryMetadataSchema.safeParse(value);
-    const definition = formDefinitionSchema.safeParse(value.definition);
+    // Recovered documents may still use an older schema version; migrate
+    // them to the current shape instead of discarding the draft outright.
+    let definition: FormDefinition;
+    try {
+      definition = migrateFormDefinition(value.definition);
+    } catch {
+      return null;
+    }
     const now = expected.now ?? Date.now();
     if (
       !metadata.success ||
-      !definition.success ||
       metadata.data.userId !== expected.userId ||
       metadata.data.formId !== expected.formId ||
       metadata.data.savedAt > now ||
@@ -67,7 +74,7 @@ export function parseRecoveryRecord(
     ) {
       return null;
     }
-    return { ...metadata.data, definition: definition.data };
+    return { ...metadata.data, definition };
   } catch {
     return null;
   }

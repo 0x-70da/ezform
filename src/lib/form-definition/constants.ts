@@ -1,6 +1,7 @@
 import type { FormDefinition } from "./schema";
+import { themePresetDefinitions } from "./theme";
 
-export const CURRENT_SCHEMA_VERSION = 1 as const;
+export const CURRENT_SCHEMA_VERSION = 2 as const;
 
 export const FORM_DEFINITION_LIMITS = {
   questionsPerDefinition: 200,
@@ -16,7 +17,7 @@ export const FORM_DEFINITION_LIMITS = {
 } as const;
 
 /**
- * The canonical v1 definition. The migration's JSONB default must stay
+ * The canonical v2 definition. The migration's JSONB default must stay
  * semantically identical to this value; tests compare both representations.
  */
 export const CANONICAL_EMPTY_DEFINITION: FormDefinition = {
@@ -26,12 +27,7 @@ export const CANONICAL_EMPTY_DEFINITION: FormDefinition = {
     showProgress: true,
     allowBackNavigation: true,
   },
-  theme: {
-    preset: "default",
-    primaryColor: "#0f766e",
-    backgroundColor: "#ffffff",
-    textColor: "#0f172a",
-  },
+  theme: themePresetDefinitions.light,
   welcomeScreen: { enabled: false, title: "", description: "" },
   questions: [],
   thankYouScreen: { title: "Thank you", description: "" },

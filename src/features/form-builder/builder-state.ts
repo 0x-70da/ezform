@@ -1,6 +1,7 @@
 import {
   addQuestion,
   addQuestionOption,
+  applyThemePreset,
   duplicateQuestion,
   moveQuestionOption,
   moveQuestion,
@@ -9,9 +10,11 @@ import {
   updateQuestionConfig,
   updateQuestion,
   updateQuestionOptionLabel,
+  updateTheme,
   type FormDefinition,
   type QuestionContent,
   type QuestionType,
+  type ThemeContent,
 } from "@/lib/form-definition";
 
 export type BuilderState = {
@@ -40,7 +43,9 @@ export type BuilderAction =
     }
   | { type: "remove"; questionId: string }
   | { type: "duplicate"; questionId: string }
-  | { type: "move"; fromIndex: number; toIndex: number };
+  | { type: "move"; fromIndex: number; toIndex: number }
+  | { type: "updateTheme"; theme: ThemeContent }
+  | { type: "applyPreset"; preset: FormDefinition["theme"]["preset"] };
 
 export function builderReducer(
   state: BuilderState,
@@ -150,6 +155,16 @@ export function builderReducer(
           action.fromIndex,
           action.toIndex,
         ),
+      };
+    case "updateTheme":
+      return {
+        ...state,
+        definition: updateTheme(state.definition, action.theme),
+      };
+    case "applyPreset":
+      return {
+        ...state,
+        definition: applyThemePreset(state.definition, action.preset),
       };
   }
 }

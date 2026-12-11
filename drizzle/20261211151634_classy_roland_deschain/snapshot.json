@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f923dda7-e823-47af-a83e-65307c4e1e73",
+  "prevIds": [
+    "68f315b2-8420-4708-a01a-415bdd2c956d"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "forms",
+        "draft_definition"
+      ],
+      "writes": [
+        "s|colprop|public.forms.draft_definition.default"
+      ],
+      "reads": [
+        "n|tbl|public.forms",
+        "n|sch|public",
+        "n|col|public.forms.draft_definition"
+      ],
+      "sqlHash": "dbb0e68eed079d20"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"forms\",\"draft_definition\"]",
+      "set": {
+        "default": "'{\"schemaVersion\":2,\"settings\":{\"layout\":\"conversational\",\"showProgress\":true,\"allowBackNavigation\":true},\"theme\":{\"preset\":\"light\",\"primaryColor\":\"#0f766e\",\"secondaryColor\":\"#0d9488\",\"backgroundColor\":\"#ffffff\",\"textColor\":\"#0f172a\",\"fontFamily\":\"system\",\"fontScale\":\"standard\",\"buttonStyle\":\"solid\",\"borderRadius\":\"medium\",\"inputStyle\":\"outline\",\"progressStyle\":\"bar\"},\"welcomeScreen\":{\"enabled\":false,\"title\":\"\",\"description\":\"\"},\"questions\":[],\"thankYouScreen\":{\"title\":\"Thank you\",\"description\":\"\"}}'"
+      }
+    }
+  ]
+}

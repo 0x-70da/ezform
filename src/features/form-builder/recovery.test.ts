@@ -121,4 +121,33 @@ describe("builder recovery", () => {
       }),
     ).toEqual(record);
   });
+
+  it("migrates a v1 definition in a recovery record to the current schema", () => {
+    const current = createEmptyFormDefinition();
+    const v1Record = {
+      ...record,
+      definition: {
+        schemaVersion: 1,
+        settings: current.settings,
+        theme: {
+          preset: "default",
+          primaryColor: "#123456",
+          backgroundColor: "#ffffff",
+          textColor: "#0f172a",
+        },
+        welcomeScreen: current.welcomeScreen,
+        questions: [],
+        thankYouScreen: current.thankYouScreen,
+      },
+    };
+    const parsed = parseRecoveryRecord(JSON.stringify(v1Record), {
+      userId: record.userId,
+      formId: record.formId,
+      now,
+    });
+    expect(parsed?.definition.schemaVersion).toBe(2);
+    expect(parsed?.definition.theme.primaryColor).toBe("#123456");
+    expect(parsed?.definition.theme.preset).toBe("light");
+    expect(parsed?.definition.theme.fontFamily).toBe("system");
+  });
 });
