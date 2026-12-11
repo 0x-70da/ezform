@@ -195,6 +195,13 @@ test("accepts a verified email invitation and enforces member role in the UI", a
     await expect(
       inviteePage.getByRole("button", { name: /Short text/ }),
     ).toHaveCount(0);
+    await inviteePage.goto(
+      new URL(`/forms/${researchFormId}/preview`, invitationUrl).href,
+    );
+    await expect(inviteePage.getByText("Saved draft preview")).toBeVisible();
+    await expect(
+      inviteePage.getByText("Preview", { exact: true }),
+    ).toBeVisible();
 
     await inviteePage.goto(
       new URL(`/workspaces/${privateWorkspaceId}`, invitationUrl).href,
