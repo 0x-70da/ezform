@@ -490,6 +490,128 @@ test("automatically retries a transient autosave network failure", async ({
   );
 });
 
+test("customizes form appearance, blocks low contrast, and persists settings", async ({
+  page,
+  request,
+}) => {
+  const email = `form-appearance-${randomUUID()}@example.test`;
+  const title = `Appearance ${randomUUID().slice(0, 8)}`;
+  await registerAndVerify(page, request, email, "Appearance Owner");
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await page.getByRole("link", { name: "Open builder" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder/);
+  await expect(
+    page.getByRole("heading", { name: "Appearance", exact: true }),
+  ).toBeVisible();
+
+  const darkPreset = page.getByRole("button", { name: /^Dark/ });
+  const customPreset = page.getByRole("button", { name: /^Custom/ });
+  await expect(page.getByRole("button", { name: /^Light/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // Applying a preset is one edit that autosaves.
+  await darkPreset.click();
+  await expect(darkPreset).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+
+  // Undo restores the previous (light) preset in a single step, and redo
+  // reapplies it. History is in-memory, so this happens before any reload.
+  await page.getByRole("button", { name: "Undo last edit" }).click();
+  await expect(page.getByRole("button", { name: /^Light/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+  await page.getByRole("button", { name: "Redo last edit" }).click();
+  await expect(page.getByRole("button", { name: /^Dark/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+
+  // The applied preset survives reload via the saved definition.
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Dark/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // A direct edit switches the preset marker to Custom and persists.
+  await page.getByLabel("Font family").selectOption("serif");
+  await expect(customPreset).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+  await page.reload();
+  await expect(page.getByLabel("Font family")).toHaveValue("serif");
+  await expect(page.getByRole("button", { name: /^Custom/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // Low-contrast colors stay visible, block autosave, and explain why.
+  // Playwright's fill() cannot drive React-controlled color inputs, so set
+  // the value through the native setter and dispatch a bubbling input event.
+  async function setColor(label: string, value: string) {
+    const input = page.getByLabel(label);
+    // React controlled color inputs occasionally miss a single synthetic
+    // event, so re-dispatch until the DOM value sticks.
+    await expect
+      .poll(
+        async () => {
+          await input.evaluate((element, nextValue) => {
+            const colorInput = element as HTMLInputElement;
+            const setter = Object.getOwnPropertyDescriptor(
+              Object.getPrototypeOf(colorInput) as object,
+              "value",
+            )?.set;
+            setter?.call(colorInput, nextValue);
+            colorInput.dispatchEvent(new Event("input", { bubbles: true }));
+            colorInput.dispatchEvent(new Event("change", { bubbles: true }));
+          }, value);
+          return input.inputValue();
+        },
+        { timeout: 15_000, intervals: [250] },
+      )
+      .toBe(value);
+  }
+  await setColor("Background color", "#ffffff");
+  await expect(page.getByText("Contrast issues prevent saving")).toBeVisible();
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "Fix theme contrast before saving",
+  );
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "Fix theme contrast before saving",
+  );
+
+  // Correcting the failing pairs resumes autosave and persists on reload.
+  await setColor("Text color", "#0f172a");
+  await setColor("Primary color", "#0f766e");
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+  await page.reload();
+  await expect(page.getByLabel("Text color")).toHaveValue("#0f172a");
+  await expect(page.getByLabel("Primary color")).toHaveValue("#0f766e");
+  await expect(page.getByLabel("Font family")).toHaveValue("serif");
+});
+
 test("configures every registered question type and persists its settings", async ({
   page,
   request,
