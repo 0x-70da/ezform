@@ -106,14 +106,25 @@ export default async function FormPage({
           {form.status.toLowerCase()}
         </Badge>
       </header>
-      {editable ? (
+      <div className="flex flex-wrap gap-2">
+        {editable ? (
+          <Link
+            href={`/forms/${form.id}/builder`}
+            className={buttonVariants({
+              variant: "default",
+              className: "w-fit",
+            })}
+          >
+            Open builder
+          </Link>
+        ) : null}
         <Link
-          href={`/forms/${form.id}/builder`}
-          className={buttonVariants({ variant: "default", className: "w-fit" })}
+          href={`/forms/${form.id}/preview`}
+          className={buttonVariants({ variant: "outline", className: "w-fit" })}
         >
-          Open builder
+          Preview form
         </Link>
-      ) : null}
+      </div>
       {query.notice === "saved" ? (
         <p
           role="status"

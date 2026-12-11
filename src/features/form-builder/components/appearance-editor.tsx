@@ -15,7 +15,10 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
   calculateContrastRatio,
+  getThemeBorderRadius,
   getThemeContrastIssues,
+  getThemeFontSize,
+  getThemeFontStack,
   themePresetV2Values,
   type FormDefinition,
   type ThemeContent,
@@ -79,26 +82,6 @@ const progressStyleOptions = [
   { value: "steps", label: "Steps" },
   { value: "minimal", label: "Minimal" },
 ] as const;
-
-const fontStacks: Record<Theme["fontFamily"], string> = {
-  system: "ui-sans-serif, system-ui, sans-serif",
-  serif: 'Georgia, "Times New Roman", serif',
-  sans: '"Helvetica Neue", Arial, ui-sans-serif, sans-serif',
-  mono: 'ui-monospace, "SF Mono", Menlo, monospace',
-};
-
-const fontSizes: Record<Theme["fontScale"], string> = {
-  compact: "0.875rem",
-  standard: "1rem",
-  large: "1.125rem",
-};
-
-const radiusValues: Record<Theme["borderRadius"], string> = {
-  none: "0",
-  small: "0.25rem",
-  medium: "0.5rem",
-  large: "0.75rem",
-};
 
 interface AppearanceEditorProps {
   definition: FormDefinition;
@@ -505,9 +488,9 @@ export function AppearanceEditor({
 }
 
 function ThemeSample({ theme }: { theme: Theme }) {
-  const fontFamily = fontStacks[theme.fontFamily];
-  const fontSize = fontSizes[theme.fontScale];
-  const radius = radiusValues[theme.borderRadius];
+  const fontFamily = getThemeFontStack(theme.fontFamily);
+  const fontSize = getThemeFontSize(theme.fontScale);
+  const radius = getThemeBorderRadius(theme.borderRadius);
 
   return (
     <div

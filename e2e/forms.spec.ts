@@ -757,6 +757,115 @@ test("configures every registered question type and persists its settings", asyn
   await expect(page.getByLabel("Maximum label")).toHaveValue("Very likely");
 });
 
+test("shows publish readiness in the builder and previews the saved draft", async ({
+  page,
+  request,
+}) => {
+  const email = `form-preview-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  const formTitle = `Preview ${unique}`;
+  const questionTitle = `Pick a plan ${unique}`;
+  await registerAndVerify(page, request, email, "Preview Owner");
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(formTitle);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page.getByRole("heading", { name: formTitle })).toBeVisible();
+  await page.getByRole("link", { name: "Open builder" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder$/, {
+    timeout: 60_000,
+  });
+  const formId = page.url().match(/\/forms\/([0-9a-f-]+)\/builder$/)?.[1];
+  if (!formId) throw new Error("Builder route did not include its form id.");
+
+  const readiness = page.getByRole("heading", { name: "Publish readiness" });
+  await expect(readiness).toBeVisible();
+  await expect(page.getByText("Add at least one question")).toBeVisible();
+
+  await page.getByRole("button", { name: /Multiple choice/ }).click();
+  await expect(page.getByText("needs a question title")).toBeVisible();
+  await expect(page.getByText("without a label")).toBeVisible();
+
+  await page
+    .getByRole("button", { name: /Go to question/ })
+    .first()
+    .click();
+  await expect(page.getByLabel("Question title")).toBeVisible();
+  await page.getByLabel("Question title").fill(questionTitle);
+  await page.getByLabel("Option 1 label").fill("Starter");
+  await page.getByLabel("Option 2 label").fill("Team");
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+  await expect(page.getByText("No validation issues found")).toBeVisible();
+
+  await page.getByRole("link", { name: "Preview" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/preview$/, {
+    timeout: 60_000,
+  });
+  await expect(page.getByText("Saved draft preview")).toBeVisible();
+  await expect(
+    page.getByText("No validation issues", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: questionTitle }),
+  ).toBeVisible();
+  await expect(page.getByText("Question 1 of 1")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Starter" })).toBeDisabled();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Thank you" })).toBeVisible();
+  await expect(page.getByText("End of preview")).toBeVisible();
+
+  // Classic layout preview stacks every question between the screens.
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    const [row] = (
+      await pool.query<{ draft_definition: Record<string, unknown> }>(
+        'SELECT "draft_definition" FROM "forms" WHERE "id" = $1::uuid',
+        [formId],
+      )
+    ).rows;
+    const definition = {
+      ...row!.draft_definition,
+      settings: {
+        ...(row!.draft_definition.settings as Record<string, unknown>),
+        layout: "classic",
+      },
+      welcomeScreen: {
+        enabled: true,
+        title: `Welcome ${unique}`,
+        description: "",
+      },
+    };
+    await pool.query(
+      'UPDATE "forms" SET "draft_definition" = $1::jsonb WHERE "id" = $2::uuid',
+      [JSON.stringify(definition), formId],
+    );
+  } finally {
+    await pool.end();
+  }
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: `Welcome ${unique}` }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: questionTitle }),
+  ).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Team" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Thank you" })).toBeVisible();
+
+  // An empty form previews with its blocking issue called out.
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(`Empty preview ${unique}`);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await page.getByRole("link", { name: "Preview form" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/preview$/);
+  await expect(page.getByText("Saved draft preview")).toBeVisible();
+  await expect(
+    page.getByText("Add at least one question before publishing"),
+  ).toBeVisible();
+});
+
 test("keeps form access workspace-scoped and blocks workspace deletion", async ({
   page,
   request,
