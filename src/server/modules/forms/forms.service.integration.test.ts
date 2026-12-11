@@ -6,6 +6,7 @@ import {
   createEmptyFormDefinition,
   createQuestion,
   formDefinitionSchema,
+  migrateFormDefinition,
 } from "@/lib/form-definition";
 import { db, pool } from "@/server/db/client";
 import {
@@ -172,12 +173,19 @@ describeDatabase("forms definition persistence", () => {
         revision: forms.definitionRevision,
       })
       .from(forms);
+    // Rows stored before the v2 theme contract still hold v1 JSON; every
+    // stored definition must at least migrate to the current schema, which
+    // is the same path the service read boundary uses.
     expect(
-      existingForms.every(
-        (existing) =>
-          existing.revision >= 0 &&
-          formDefinitionSchema.safeParse(existing.definition).success,
-      ),
+      existingForms.every((existing) => {
+        if (existing.revision < 0) return false;
+        try {
+          migrateFormDefinition(existing.definition);
+          return true;
+        } catch {
+          return false;
+        }
+      }),
     ).toBe(true);
   });
 

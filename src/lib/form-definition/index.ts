@@ -11,6 +11,7 @@ export {
 export {
   addQuestionOption,
   addQuestion,
+  applyThemePreset,
   duplicateQuestion,
   moveQuestionOption,
   moveQuestion,
@@ -19,7 +20,9 @@ export {
   updateQuestionConfig,
   updateQuestion,
   updateQuestionOptionLabel,
+  updateTheme,
   type QuestionContent,
+  type ThemeContent,
 } from "./mutations";
 export { InvalidFormDefinitionError, migrateFormDefinition } from "./migrate";
 export {
@@ -27,11 +30,13 @@ export {
   questionRegistry,
   questionSchema,
   questionTypeIds,
+  themePresetV2Values,
   type QuestionConfig,
   type QuestionDefinition,
   type QuestionOption,
   type QuestionType,
   type QuestionTypeDefinition,
+  type ThemePresetV2,
 } from "./question-registry";
 export {
   formDefinitionSchema,
@@ -41,3 +46,12 @@ export {
   type FormDefinitionThankYouScreen,
   type FormDefinitionTheme,
 } from "./schema";
+export {
+  calculateContrastRatio,
+  getThemeContrastIssues,
+  parseHexColor,
+  relativeLuminance,
+  themePresetDefinitions,
+  type ThemeContrastField,
+  type ThemeContrastIssue,
+} from "./theme";

@@ -1,4 +1,6 @@
 import { createQuestion } from "./factories";
+import { FORM_DEFINITION_LIMITS } from "./constants";
+import { themePresetDefinitions } from "./theme";
 import { formDefinitionSchema, type FormDefinition } from "./schema";
 import {
   questionSchema,
@@ -6,10 +8,13 @@ import {
   type QuestionOption,
   type QuestionType,
 } from "./question-registry";
-import { FORM_DEFINITION_LIMITS } from "./constants";
 
 export type QuestionContent = Partial<
   Pick<QuestionDefinition, "title" | "description" | "required">
+>;
+
+export type ThemeContent = Partial<
+  Pick<FormDefinition["theme"], keyof FormDefinition["theme"]>
 >;
 
 function parseDefinition(definition: FormDefinition): FormDefinition {
@@ -200,4 +205,57 @@ export function duplicateQuestion(
   const questions = [...definition.questions];
   questions.splice(index + 1, 0, duplicate);
   return parseDefinition({ ...definition, questions });
+}
+
+// Theme mutations
+
+const CONTRAST_FIELDS = new Set([
+  "textColor",
+  "primaryColor",
+  "secondaryColor",
+]);
+
+/**
+ * Parses a candidate definition after a theme edit. When the only failures
+ * are theme contrast rules, the candidate is returned unvalidated: the
+ * builder keeps it as a visible invalid draft and blocks autosave until the
+ * colors are corrected, mirroring invalid question-config drafts. The
+ * server-side schema still rejects it, so a bypassed client cannot persist
+ * an inaccessible theme.
+ */
+function parseThemeEdit(definition: FormDefinition): FormDefinition {
+  const parsed = formDefinitionSchema.safeParse(definition);
+  if (parsed.success) return parsed.data;
+  const onlyContrastFailures = parsed.error.issues.every(
+    (issue) =>
+      issue.path.length === 2 &&
+      issue.path[0] === "theme" &&
+      CONTRAST_FIELDS.has(String(issue.path[1])) &&
+      issue.message.toLowerCase().includes("contrast"),
+  );
+  if (onlyContrastFailures) return definition;
+  return formDefinitionSchema.parse(definition);
+}
+
+export function updateTheme(
+  definition: FormDefinition,
+  themeUpdate: ThemeContent,
+): FormDefinition {
+  return parseThemeEdit({
+    ...definition,
+    theme: { ...definition.theme, ...themeUpdate },
+  });
+}
+
+export function applyThemePreset(
+  definition: FormDefinition,
+  preset: FormDefinition["theme"]["preset"],
+): FormDefinition {
+  const presetTheme = themePresetDefinitions[preset];
+  // Applying a preset overwrites every theme setting as one edit. The
+  // built-in presets all satisfy the contrast rules, so strict parsing holds.
+  return parseDefinition({
+    ...definition,
+    theme: presetTheme,
+  });
 }

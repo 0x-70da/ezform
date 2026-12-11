@@ -35,7 +35,7 @@ function configOf(type: QuestionType) {
 }
 
 describe("canonical form definition", () => {
-  it("matches the canonical v1 document and round-trips deterministically", () => {
+  it("matches the canonical v2 document and round-trips deterministically", () => {
     const definition = createEmptyFormDefinition();
     expect(definition).toEqual(CANONICAL_EMPTY_DEFINITION);
     expect(JSON.parse(JSON.stringify(definition))).toEqual(definition);
@@ -135,6 +135,7 @@ describe("question registry", () => {
       "migrate.ts",
       "question-registry.ts",
       "schema.ts",
+      "theme.ts",
     ]) {
       const source = readFileSync(
         new URL(`./${file}`, import.meta.url),
@@ -177,7 +178,15 @@ describe("form definition validation", () => {
     expect(
       formDefinitionSchema.safeParse({
         ...createEmptyFormDefinition(),
-        schemaVersion: 2,
+        schemaVersion: 99,
+      }).success,
+    ).toBe(false);
+    // The strict current schema does not accept v1 documents directly;
+    // they must go through migrateFormDefinition.
+    expect(
+      formDefinitionSchema.safeParse({
+        ...createEmptyFormDefinition(),
+        schemaVersion: 1,
       }).success,
     ).toBe(false);
     expect(
@@ -447,12 +456,55 @@ describe("duplicate cloning", () => {
 });
 
 describe("definition migration", () => {
-  it("returns the current shape for v1", () => {
+  it("returns the current shape for v2", () => {
     const definition = createEmptyFormDefinition();
     expect(migrateFormDefinition(definition)).toEqual(definition);
     expect(migrateFormDefinition(JSON.stringify(definition))).toEqual(
       definition,
     );
+  });
+
+  it("migrates v1 documents, preserving colors and defaulting new theme fields", () => {
+    const v1 = {
+      schemaVersion: 1,
+      settings: {
+        layout: "classic",
+        showProgress: false,
+        allowBackNavigation: false,
+      },
+      theme: {
+        preset: "default",
+        primaryColor: "#123456",
+        backgroundColor: "#fafafa",
+        textColor: "#111827",
+      },
+      welcomeScreen: { enabled: true, title: "Hi", description: "" },
+      questions: [],
+      thankYouScreen: { title: "Bye", description: "" },
+    };
+    const before = structuredClone(v1);
+    const migrated = migrateFormDefinition(v1);
+    expect(v1).toEqual(before);
+    expect(migrated.schemaVersion).toBe(2);
+    expect(migrated.settings.layout).toBe("classic");
+    expect(migrated.theme.preset).toBe("light");
+    expect(migrated.theme.primaryColor).toBe("#123456");
+    expect(migrated.theme.backgroundColor).toBe("#fafafa");
+    expect(migrated.theme.textColor).toBe("#111827");
+    expect(migrated.theme.secondaryColor).toBe("#0d9488");
+    expect(migrated.theme.fontFamily).toBe("system");
+    expect(migrated.theme.fontScale).toBe("standard");
+    expect(migrated.theme.buttonStyle).toBe("solid");
+    expect(migrated.theme.borderRadius).toBe("medium");
+    expect(migrated.theme.inputStyle).toBe("outline");
+    expect(migrated.theme.progressStyle).toBe("bar");
+    expect(formDefinitionSchema.safeParse(migrated).success).toBe(true);
+
+    const unknownPreset = migrateFormDefinition({
+      ...v1,
+      theme: { ...v1.theme, preset: "brand-x" },
+    });
+    expect(unknownPreset.theme.preset).toBe("custom");
   });
 
   it("rejects missing, unsupported, malformed, and invalid definitions", () => {
@@ -465,7 +517,7 @@ describe("definition migration", () => {
     expect(() =>
       migrateFormDefinition({
         ...createEmptyFormDefinition(),
-        schemaVersion: 2,
+        schemaVersion: 3,
       }),
     ).toThrow(InvalidFormDefinitionError);
     expect(() =>

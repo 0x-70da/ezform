@@ -110,4 +110,27 @@ describe("builderReducer", () => {
     );
     expect(state.selectedQuestionId).toBe(questionId);
   });
+
+  it("applies theme presets and updates theme fields without touching questions", () => {
+    let state: BuilderState = {
+      definition: createEmptyFormDefinition(),
+      selectedQuestionId: null,
+    };
+    state = builderReducer(state, { type: "add", questionType: "SHORT_TEXT" });
+    const questionId = state.selectedQuestionId;
+
+    state = builderReducer(state, { type: "applyPreset", preset: "dark" });
+    expect(state.definition.theme.preset).toBe("dark");
+    expect(state.definition.theme.backgroundColor).toBe("#0f172a");
+
+    state = builderReducer(state, {
+      type: "updateTheme",
+      theme: { fontFamily: "serif", preset: "custom" },
+    });
+    expect(state.definition.theme.fontFamily).toBe("serif");
+    expect(state.definition.theme.preset).toBe("custom");
+    expect(state.definition.theme.backgroundColor).toBe("#0f172a");
+    expect(state.definition.questions[0]?.id).toBe(questionId);
+    expect(state.selectedQuestionId).toBe(questionId);
+  });
 });

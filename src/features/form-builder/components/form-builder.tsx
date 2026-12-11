@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   getQuestionTypeDefinition,
+  getThemeContrastIssues,
   questionRegistry,
   type FormDefinition,
   type QuestionType,
@@ -40,6 +41,7 @@ import {
 import { createAutosaveCoordinator } from "../autosave";
 import { SortableQuestion } from "./sortable-question";
 import { QuestionConfigEditor } from "./question-config-editor";
+import { AppearanceEditor } from "./appearance-editor";
 
 type FormBuilderProps = {
   formId: string;
@@ -83,6 +85,8 @@ export function FormBuilder({
   const retryRef = useRef<(() => void) | null>(null);
   const invalidDraftRef = useRef(hasInvalidConfigDraft);
   const documentDirty = isBuilderDirty(state);
+  const hasInvalidThemeDraft =
+    getThemeContrastIssues(state.definition.theme).length > 0;
   const dirty = documentDirty || hasInvalidConfigDraft;
   const isPending =
     state.saveStatus === "saving" || state.saveStatus === "retrying";
@@ -136,6 +140,7 @@ export function FormBuilder({
           dirty: isBuilderDirty(current),
           blocked:
             invalidDraftRef.current ||
+            getThemeContrastIssues(current.definition.theme).length > 0 ||
             current.saveStatus === "conflict" ||
             current.saveStatus === "error",
         };
@@ -177,7 +182,8 @@ export function FormBuilder({
       return;
     }
     const key = builderRecoveryKey(userId, formId);
-    const validDirty = documentDirty && !hasInvalidConfigDraft;
+    const validDirty =
+      documentDirty && !hasInvalidConfigDraft && !hasInvalidThemeDraft;
     if (validDirty) {
       const saved = writeRecoveryRecord(storage, key, {
         version: 1,
@@ -191,6 +197,7 @@ export function FormBuilder({
     } else if (
       !documentDirty &&
       !hasInvalidConfigDraft &&
+      !hasInvalidThemeDraft &&
       state.saveStatus === "clean" &&
       !recoveryCandidate
     ) {
@@ -202,6 +209,7 @@ export function FormBuilder({
     editable,
     formId,
     hasInvalidConfigDraft,
+    hasInvalidThemeDraft,
     recoveryCandidate,
     recoveryInitialized,
     state.definition,
@@ -276,19 +284,21 @@ export function FormBuilder({
 
   const saveStatusText = hasInvalidConfigDraft
     ? "Fix invalid answer settings before saving"
-    : state.saveStatus === "saving"
-      ? "Saving…"
-      : state.saveStatus === "retrying"
-        ? "Connection interrupted. Retrying…"
-        : state.saveStatus === "scheduled"
-          ? "Saving soon…"
-          : state.saveStatus === "error"
-            ? "Save failed"
-            : state.saveStatus === "conflict"
-              ? "Newer server version detected"
-              : dirty
-                ? "Unsaved changes"
-                : "All changes saved";
+    : hasInvalidThemeDraft
+      ? "Fix theme contrast before saving"
+      : state.saveStatus === "saving"
+        ? "Saving…"
+        : state.saveStatus === "retrying"
+          ? "Connection interrupted. Retrying…"
+          : state.saveStatus === "scheduled"
+            ? "Saving soon…"
+            : state.saveStatus === "error"
+              ? "Save failed"
+              : state.saveStatus === "conflict"
+                ? "Newer server version detected"
+                : dirty
+                  ? "Unsaved changes"
+                  : "All changes saved";
 
   return (
     <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
@@ -653,6 +663,17 @@ export function FormBuilder({
           </CardContent>
         </Card>
       </div>
+
+      <AppearanceEditor
+        definition={state.definition}
+        disabled={!canEdit}
+        onThemeChange={(theme, groupKey) =>
+          store.getState().dispatch({ type: "updateTheme", theme }, groupKey)
+        }
+        onPresetApply={(preset) =>
+          store.getState().dispatch({ type: "applyPreset", preset })
+        }
+      />
     </main>
   );
 }
