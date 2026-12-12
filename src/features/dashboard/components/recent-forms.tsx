@@ -34,7 +34,7 @@ export function RecentForms({
   canCreateForm: boolean;
 }) {
   return (
-    <Card className="h-full">
+    <Card className="self-start">
       <CardHeader>
         <CardTitle>Forms</CardTitle>
         <CardDescription>

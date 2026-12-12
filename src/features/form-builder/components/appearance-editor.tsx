@@ -272,7 +272,13 @@ export function AppearanceEditor({
                     <span className="block font-medium">
                       {presetLabels[preset]}
                     </span>
-                    <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                    <span
+                      className={`mt-0.5 block text-xs font-normal ${
+                        selected
+                          ? "text-primary-foreground/80"
+                          : "text-muted-foreground"
+                      }`}
+                    >
                       {presetDescriptions[preset]}
                     </span>
                   </span>
