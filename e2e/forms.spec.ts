@@ -44,6 +44,14 @@ test("creates, edits, duplicates, archives, restores, and deletes a form draft",
   await expect(
     page.getByRole("link", { name: `Contact ${unique}` }),
   ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: `Actions for Support ${unique}` })
+    .click();
+  await expect(
+    page.getByRole("menuitem", { name: "Open builder" }),
+  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Preview" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: `Support ${unique}` }).click();
 
   await page.getByRole("button", { name: "Duplicate as draft" }).click();

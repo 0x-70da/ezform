@@ -20,6 +20,7 @@ import { getWorkspaceContext } from "@/server/modules/workspaces/workspace-conte
 import { canManageForm } from "@/server/modules/forms/forms-policy";
 import { listForms } from "@/server/modules/forms/forms.service";
 import { listFormsSchema } from "@/server/modules/forms/forms.schemas";
+import { FormRowActions } from "@/features/forms/components/form-row-actions";
 import { createFormAction } from "./actions";
 
 export const instant = false;
@@ -178,11 +179,32 @@ export default async function FormsPage({
                     {form.description || "No description"} · /{form.slug}
                   </p>
                 </div>
-                <Badge
-                  variant={form.status === "ARCHIVED" ? "secondary" : "outline"}
-                >
-                  {form.status.toLowerCase()}
-                </Badge>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Badge
+                    variant={
+                      form.status === "ARCHIVED" ? "secondary" : "outline"
+                    }
+                  >
+                    {form.status.toLowerCase()}
+                  </Badge>
+                  <FormRowActions
+                    formId={form.id}
+                    title={form.title}
+                    canUpdate={
+                      canManageForm(active.role, "update") &&
+                      (form.status === "DRAFT" || form.status === "ARCHIVED")
+                    }
+                    canDuplicate={canManageForm(active.role, "duplicate")}
+                    canArchive={
+                      canManageForm(active.role, "archive") &&
+                      form.status === "DRAFT"
+                    }
+                    canRestore={
+                      canManageForm(active.role, "restore") &&
+                      form.status === "ARCHIVED"
+                    }
+                  />
+                </div>
               </CardContent>
             </Card>
           ))}
