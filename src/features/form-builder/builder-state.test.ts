@@ -121,7 +121,7 @@ describe("builderReducer", () => {
 
     state = builderReducer(state, { type: "applyPreset", preset: "dark" });
     expect(state.definition.theme.preset).toBe("dark");
-    expect(state.definition.theme.backgroundColor).toBe("#0f172a");
+    expect(state.definition.theme.backgroundColor).toBe("#000000");
 
     state = builderReducer(state, {
       type: "updateTheme",
@@ -129,7 +129,7 @@ describe("builderReducer", () => {
     });
     expect(state.definition.theme.fontFamily).toBe("serif");
     expect(state.definition.theme.preset).toBe("custom");
-    expect(state.definition.theme.backgroundColor).toBe("#0f172a");
+    expect(state.definition.theme.backgroundColor).toBe("#000000");
     expect(state.definition.questions[0]?.id).toBe(questionId);
     expect(state.selectedQuestionId).toBe(questionId);
   });

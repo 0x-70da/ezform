@@ -10,7 +10,6 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -19,9 +18,33 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { isNavItemActive, primaryNavItems } from "./nav-items";
+import {
+  footerNavItems,
+  isNavItemActive,
+  primaryNavItems,
+  type NavItem,
+} from "./nav-items";
 import type { ShellWorkspace } from "./types";
 import { WorkspaceSwitcher } from "./workspace-switcher";
+
+function NavMenuItem({ item, pathname }: { item: NavItem; pathname: string }) {
+  const Icon = item.icon;
+  const active = isNavItemActive(item, pathname);
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={active}
+        tooltip={item.label}
+        render={
+          <Link href={item.href} aria-current={active ? "page" : undefined} />
+        }
+      >
+        <Icon aria-hidden="true" />
+        <span>{item.label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
 
 export function AppSidebar({
   memberships,
@@ -74,39 +97,27 @@ export function AppSidebar({
       <SidebarSeparator />
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
           <SidebarGroupContent>
             <nav aria-label="Primary">
               <SidebarMenu>
-                {primaryNavItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = isNavItemActive(item, pathname);
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton
-                        isActive={active}
-                        tooltip={item.label}
-                        render={
-                          <Link
-                            href={item.href}
-                            aria-current={active ? "page" : undefined}
-                          />
-                        }
-                      >
-                        <Icon aria-hidden="true" />
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
+                {primaryNavItems.map((item) => (
+                  <NavMenuItem
+                    key={item.href}
+                    item={item}
+                    pathname={pathname}
+                  />
+                ))}
               </SidebarMenu>
             </nav>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        {canCreateWorkspace ? (
-          <SidebarMenu>
+        <SidebarMenu>
+          {footerNavItems.map((item) => (
+            <NavMenuItem key={item.href} item={item} pathname={pathname} />
+          ))}
+          {canCreateWorkspace ? (
             <SidebarMenuItem>
               <SidebarMenuButton
                 tooltip="Create workspace"
@@ -116,8 +127,8 @@ export function AppSidebar({
                 <span>Create workspace</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
-          </SidebarMenu>
-        ) : null}
+          ) : null}
+        </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

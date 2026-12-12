@@ -491,7 +491,7 @@ describe("definition migration", () => {
     expect(migrated.theme.primaryColor).toBe("#123456");
     expect(migrated.theme.backgroundColor).toBe("#fafafa");
     expect(migrated.theme.textColor).toBe("#111827");
-    expect(migrated.theme.secondaryColor).toBe("#0d9488");
+    expect(migrated.theme.secondaryColor).toBe("#c2410c");
     expect(migrated.theme.fontFamily).toBe("system");
     expect(migrated.theme.fontScale).toBe("standard");
     expect(migrated.theme.buttonStyle).toBe("solid");

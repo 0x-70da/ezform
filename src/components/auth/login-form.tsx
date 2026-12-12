@@ -119,7 +119,7 @@ export function LoginForm({
       <div className="-mt-2 flex justify-end">
         <Link
           href="/forgot-password"
-          className="text-sm font-medium text-emerald-800 underline-offset-4 hover:underline"
+          className="text-sm font-medium text-orange-700 underline-offset-4 hover:underline"
         >
           Forgot password?
         </Link>

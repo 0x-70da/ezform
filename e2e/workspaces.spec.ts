@@ -39,14 +39,14 @@ test("provisions, creates, switches, renames, and deletes owned workspaces", asy
   await expect(
     page.getByRole("main").getByText("Product Research", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Switch workspace" }).click();
+  await page.getByRole("button", { name: "Set as active" }).click();
   await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]+(?:\?.*)?$/);
   await expect(
     page.getByRole("heading", { name: "Product Research" }),
   ).toBeVisible();
 
   await page.goto("/workspaces");
-  await page.getByRole("button", { name: "Switch workspace" }).click();
+  await page.getByRole("button", { name: "Set as active" }).click();
   await expect(page.getByRole("heading", { name: "Campaigns" })).toBeVisible();
   await page.getByLabel("Type Campaigns to confirm").fill("Campaigns");
   await page.getByRole("button", { name: "Delete workspace" }).click();
@@ -105,10 +105,15 @@ test("accepts a verified email invitation and enforces member role in the UI", a
     throw new Error("Private workspace route did not include its id.");
   }
 
-  await page.goto(`/workspaces/${workspaceId}`);
+  await page.goto("/workspaces");
+  await page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Product Research" })
+    .getByRole("button", { name: "Set as active" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Product Research" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
 
   await page.getByLabel("Email address").fill(memberEmail);
   await page.getByLabel("Invited role").selectOption("VIEWER");
@@ -237,7 +242,7 @@ test("accepts a verified email invitation and enforces member role in the UI", a
       .locator('[data-slot="card"]')
       .filter({ hasText: "Product Research" });
     await productWorkspaceCard
-      .getByRole("button", { name: "Switch workspace" })
+      .getByRole("button", { name: /^(Open workspace|Set as active)$/ })
       .click();
     await expect(
       page.getByRole("banner").getByText("Product Research", { exact: true }),

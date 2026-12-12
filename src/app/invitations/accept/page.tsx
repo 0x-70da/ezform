@@ -26,7 +26,7 @@ export default async function AcceptInvitationPage({
       <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
         <Link
           href="/"
-          className="text-sm font-semibold text-emerald-800 hover:underline"
+          className="text-sm font-semibold text-orange-700 hover:underline"
         >
           FormFlow
         </Link>
@@ -97,7 +97,7 @@ export default async function AcceptInvitationPage({
                   <input type="hidden" name="token" value={parsedToken.data} />
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
+                    className="w-full rounded-xl bg-orange-600 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-700"
                   >
                     Accept invitation
                   </button>
@@ -107,13 +107,13 @@ export default async function AcceptInvitationPage({
               <div className="mt-6 grid gap-3 sm:grid-cols-2">
                 <Link
                   href={`/login?callbackURL=${encodeURIComponent(callbackURL)}`}
-                  className="rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-emerald-800"
+                  className="rounded-xl bg-orange-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-orange-700"
                 >
                   Sign in to accept
                 </Link>
                 <Link
                   href={`/register?callbackURL=${encodeURIComponent(callbackURL)}`}
-                  className="rounded-xl border border-slate-300 px-4 py-3 text-center text-sm font-semibold hover:border-emerald-700"
+                  className="rounded-xl border border-slate-300 px-4 py-3 text-center text-sm font-semibold hover:border-orange-600"
                 >
                   Create an account
                 </Link>

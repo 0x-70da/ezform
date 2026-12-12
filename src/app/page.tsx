@@ -32,7 +32,7 @@ export default function Home() {
         <div className="flex flex-1 items-center py-16">
           <div className="grid w-full items-center gap-12 lg:grid-cols-[minmax(0,1fr)_420px]">
             <div className="max-w-2xl">
-              <p className="mb-5 text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">
+              <p className="mb-5 text-sm font-semibold uppercase tracking-[0.2em] text-orange-600">
                 Welcome to FormFlow
               </p>
               <h1 className="text-balance text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
@@ -48,7 +48,7 @@ export default function Home() {
                 <p className="text-sm text-slate-300">Foundation status</p>
                 <p className="mt-3 text-2xl font-semibold">Ready to build</p>
                 <div className="mt-6 h-2 overflow-hidden rounded-full bg-slate-800">
-                  <div className="h-full w-1/4 rounded-full bg-emerald-400" />
+                  <div className="h-full w-1/4 rounded-full bg-orange-400" />
                 </div>
                 <p className="mt-3 text-sm text-slate-400">
                   Project setup complete
@@ -69,7 +69,7 @@ async function HomeHeaderActions() {
     return (
       <Link
         href="/dashboard"
-        className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+        className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
       >
         Open dashboard
       </Link>
@@ -86,7 +86,7 @@ async function HomeHeaderActions() {
       </Link>
       <Link
         href="/register"
-        className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800"
+        className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700"
       >
         Create account
       </Link>

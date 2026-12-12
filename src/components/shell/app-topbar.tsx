@@ -19,15 +19,18 @@ export function AppTopbar({
   const activeItem = getActiveNavItem(pathname);
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:gap-3 sm:px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:gap-3 sm:px-6">
       <SidebarTrigger className="size-11" aria-label="Toggle navigation" />
       <Separator orientation="vertical" className="h-6" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-medium text-muted-foreground">
-          {workspaceName}
-        </p>
-        <p className="truncate text-sm font-semibold">
-          {activeItem?.label ?? "Dashboard"}
+        <p className="truncate text-sm">
+          <span className="text-muted-foreground">{workspaceName}</span>
+          <span aria-hidden="true" className="mx-2 text-muted-foreground/60">
+            /
+          </span>
+          <span className="font-semibold">
+            {activeItem?.label ?? "Dashboard"}
+          </span>
         </p>
       </div>
       <ThemeToggle />

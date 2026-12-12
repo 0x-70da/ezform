@@ -59,7 +59,7 @@ describe("theme mutations", () => {
     expect(updated.theme.primaryColor).toBe("#1e40af");
     expect(updated.theme.preset).toBe("custom");
     expect(updated.theme.backgroundColor).toBe(base.theme.backgroundColor);
-    expect(base.theme.primaryColor).toBe("#0f766e");
+    expect(base.theme.primaryColor).toBe("#ea580c");
     expect(formDefinitionSchema.safeParse(updated).success).toBe(true);
   });
 

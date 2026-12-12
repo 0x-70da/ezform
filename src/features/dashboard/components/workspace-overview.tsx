@@ -26,7 +26,7 @@ export function WorkspaceOverviewCard({
   const visibility = getDashboardVisibility(overview.role);
 
   return (
-    <Card>
+    <Card className="self-start">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

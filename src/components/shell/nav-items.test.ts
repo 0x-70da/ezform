@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isNavItemActive, primaryNavItems, type NavItem } from "./nav-items";
+import {
+  footerNavItems,
+  getActiveNavItem,
+  isNavItemActive,
+  primaryNavItems,
+  type NavItem,
+} from "./nav-items";
 
 function item(href: string, match: NavItem["match"]): NavItem {
   return { href, label: href, icon: primaryNavItems[0]!.icon, match };
@@ -33,5 +39,21 @@ describe("navigation active matching", () => {
     const account = item("/account", "exact");
     expect(isNavItemActive(account, "/")).toBe(false);
     expect(isNavItemActive(account, "/accounting")).toBe(false);
+  });
+
+  it("groups primary navigation first and account in the footer", () => {
+    expect(primaryNavItems.map((navItem) => navItem.label)).toEqual([
+      "Dashboard",
+      "Forms",
+      "Workspaces",
+    ]);
+    expect(footerNavItems.map((navItem) => navItem.label)).toEqual(["Account"]);
+  });
+
+  it("resolves the active label across primary and footer items", () => {
+    expect(getActiveNavItem("/dashboard")?.label).toBe("Dashboard");
+    expect(getActiveNavItem("/forms/abc/builder")?.label).toBe("Forms");
+    expect(getActiveNavItem("/account")?.label).toBe("Account");
+    expect(getActiveNavItem("/unknown")).toBeUndefined();
   });
 });
