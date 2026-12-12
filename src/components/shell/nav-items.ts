@@ -20,19 +20,27 @@ export const primaryNavItems: readonly NavItem[] = [
     icon: LayoutDashboard,
     match: "exact",
   },
+  { href: "/forms", label: "Forms", icon: FileText, match: "prefix" },
   {
     href: "/workspaces",
     label: "Workspaces",
     icon: UsersRound,
     match: "prefix",
   },
-  { href: "/forms", label: "Forms", icon: FileText, match: "prefix" },
+];
+
+export const footerNavItems: readonly NavItem[] = [
   {
     href: "/account",
     label: "Account",
     icon: UserRound,
     match: "exact",
   },
+];
+
+export const allNavItems: readonly NavItem[] = [
+  ...primaryNavItems,
+  ...footerNavItems,
 ];
 
 export function isNavItemActive(item: NavItem, pathname: string): boolean {
@@ -44,5 +52,5 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
 }
 
 export function getActiveNavItem(pathname: string): NavItem | undefined {
-  return primaryNavItems.find((item) => isNavItemActive(item, pathname));
+  return allNavItems.find((item) => isNavItemActive(item, pathname));
 }
