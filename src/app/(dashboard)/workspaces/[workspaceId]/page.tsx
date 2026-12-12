@@ -10,6 +10,8 @@ import {
   canAssignRole,
   canManageMember,
 } from "@/server/modules/workspaces/workspace-policy";
+import { canManageForm } from "@/server/modules/forms/forms-policy";
+import { listForms } from "@/server/modules/forms/forms.service";
 import {
   changeMemberRoleAction,
   deleteWorkspaceAction,
@@ -18,7 +20,6 @@ import {
   removeMemberAction,
   resendInvitationAction,
   revokeInvitationAction,
-  selectWorkspaceAction,
   transferOwnershipAction,
   renameWorkspaceAction,
 } from "../actions";
@@ -83,9 +84,14 @@ export default async function WorkspacePage({
     notFound();
   }
 
-  const { memberships: workspaces } = await getWorkspaceContext(
+  const { memberships: workspaces, active } = await getWorkspaceContext(
     session.user.id,
   );
+  // Only the active workspace can be opened; activating another workspace
+  // is done from the workspaces list ("Set as active").
+  if (workspaceId !== active.id) {
+    redirect("/workspaces");
+  }
   let details: Awaited<ReturnType<typeof getWorkspaceDetails>>;
   try {
     details = await getWorkspaceDetails(session.user.id, workspaceId);
@@ -101,6 +107,12 @@ export default async function WorkspacePage({
   }
   const isOwner = details.role === "OWNER";
   const isAdmin = details.role === "ADMIN" || isOwner;
+  const workspaceForms = await listForms(session.user.id, workspaceId, {
+    query: "",
+    status: "all",
+    page: 1,
+  });
+  const canCreateForm = canManageForm(details.role, "create");
   const membersForTransfer = details.members.filter(
     (member) => member.userId !== session.user.id,
   );
@@ -123,12 +135,6 @@ export default async function WorkspacePage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <form action={selectWorkspaceAction}>
-            <input type="hidden" name="workspaceId" value={details.id} />
-            <button type="submit" className={secondaryButtonClass}>
-              Set as active
-            </button>
-          </form>
           <Link href="/account" className={secondaryButtonClass}>
             Account settings
           </Link>
@@ -152,28 +158,54 @@ export default async function WorkspacePage({
         </p>
       ) : null}
 
-      <section className="mb-8 rounded-2xl border border-border bg-card p-5">
-        <h2 className="text-sm font-semibold text-foreground">
-          Switch workspace
-        </h2>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {workspaces.map((workspace) => (
-            <form action={selectWorkspaceAction} key={workspace.id}>
-              <input type="hidden" name="workspaceId" value={workspace.id} />
-              <button
-                type="submit"
-                aria-current={workspace.id === details.id ? "page" : undefined}
-                className={
-                  workspace.id === details.id
-                    ? "rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
-                    : secondaryButtonClass
-                }
-              >
-                {workspace.name}
-              </button>
-            </form>
-          ))}
+      <section className="mb-8 rounded-2xl border border-border bg-card p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold">Forms</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Forms in this workspace, most recently updated first.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {canCreateForm ? (
+              <Link href="/forms" className={buttonClass}>
+                New form
+              </Link>
+            ) : null}
+            <Link href="/forms" className={secondaryButtonClass}>
+              View all forms
+            </Link>
+          </div>
         </div>
+        {workspaceForms.forms.length > 0 ? (
+          <ul className="mt-4 divide-y divide-border">
+            {workspaceForms.forms.slice(0, 10).map((form) => (
+              <li key={form.id}>
+                <Link
+                  href={`/forms/${form.id}`}
+                  className="group flex items-center justify-between gap-3 py-3"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium group-hover:underline">
+                      {form.title}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      Updated {form.updatedAt.toLocaleDateString()}
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs font-medium capitalize text-muted-foreground">
+                    {form.status.toLowerCase()}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 text-sm text-muted-foreground">
+            No forms yet in this workspace.
+            {canCreateForm ? " Create your first form to get started." : ""}
+          </p>
+        )}
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">

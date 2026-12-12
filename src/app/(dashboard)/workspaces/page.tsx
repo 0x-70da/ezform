@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -95,7 +96,10 @@ export default async function WorkspacesPage({
           <Card key={workspace.id}>
             <CardContent className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h3 className="font-semibold">{workspace.name}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold">{workspace.name}</h3>
+                  {active.id === workspace.id ? <Badge>Active</Badge> : null}
+                </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Your role: {workspace.role.toLowerCase()}
                   {active.id === workspace.id ? " · Current workspace" : ""}
@@ -103,10 +107,13 @@ export default async function WorkspacesPage({
               </div>
               <form action={selectWorkspaceAction}>
                 <input type="hidden" name="workspaceId" value={workspace.id} />
-                <Button type="submit">
+                <Button
+                  type="submit"
+                  variant={active.id === workspace.id ? "default" : "outline"}
+                >
                   {active.id === workspace.id
                     ? "Open workspace"
-                    : "Switch workspace"}
+                    : "Set as active"}
                 </Button>
               </form>
             </CardContent>
