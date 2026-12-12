@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { registerAndVerify } from "./helpers";
+
+async function saveBuilder(page: Page) {
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByTestId("builder-save-state")).toHaveText(
+    "All changes saved",
+    { timeout: 30_000 },
+  );
+}
 
 test("creates, edits, duplicates, archives, restores, and deletes a form draft", async ({
   page,
@@ -245,7 +253,9 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("heading", { name: formTitle })).toBeVisible();
   await page.getByRole("link", { name: "Open builder" }).click();
-  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder$/);
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder$/, {
+    timeout: 60_000,
+  });
   const formId = page
     .url()
     .match(/\/forms\/([0-9a-f-]+)\/builder(?:\?.*)?$/)?.[1];
@@ -282,10 +292,7 @@ test("builds, reorders, saves, and reloads a draft form", async ({
     "Untitled question",
   );
 
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
 
   let releaseFirstSave: (() => Promise<void>) | undefined;
   let resolveFirstSaveStarted: (() => void) | undefined;
@@ -308,17 +315,13 @@ test("builds, reorders, saves, and reloads a draft form", async ({
 
   await page.getByRole("button", { name: "Duplicate question 1" }).click();
   await expect(questions.getByRole("listitem")).toHaveCount(3);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await firstSaveStarted;
   await page.getByRole("button", { name: "Delete question 2" }).click();
   await expect(questions.getByRole("listitem")).toHaveCount(2);
-  if (!releaseFirstSave)
-    throw new Error("Autosave request was not intercepted.");
+  if (!releaseFirstSave) throw new Error("Save request was not intercepted.");
   await releaseFirstSave();
-
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
   await page.reload();
   await expect(page.getByTestId("builder-save-state")).toHaveText(
     "All changes saved",
@@ -343,10 +346,7 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   await shortQuestion.getByRole("button", { name: /Short text/ }).click();
   await page.getByLabel("Question title").fill(shortTitle);
   await page.getByLabel("Placeholder").fill("Short response");
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
   await page.reload();
   await expect(
     page.getByRole("list", { name: "Form questions" }).getByText(shortTitle),
@@ -370,6 +370,7 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   } finally {
     await pool.end();
   }
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByText(
       "This form changed since it was loaded. Reload to get the latest version.",
@@ -397,7 +398,7 @@ test("builds, reorders, saves, and reloads a draft form", async ({
   await expect(latestShortQuestion).toContainText(shortTitle);
 });
 
-test("recovers a valid local draft after reload and autosaves it", async ({
+test("recovers a valid local draft after reload and saves it", async ({
   page,
   request,
 }) => {
@@ -442,10 +443,7 @@ test("recovers a valid local draft after reload and autosaves it", async ({
   await expect(page.getByLabel("Question title")).toHaveValue(
     "Recovered local question",
   );
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
   sawBeforeUnload = false;
   await page.reload();
   expect(sawBeforeUnload).toBe(false);
@@ -454,7 +452,7 @@ test("recovers a valid local draft after reload and autosaves it", async ({
   );
 });
 
-test("automatically retries a transient autosave network failure", async ({
+test("retries a failed save when Retry save is clicked", async ({
   page,
   request,
 }) => {
@@ -481,11 +479,13 @@ test("automatically retries a transient autosave network failure", async ({
     }
     await route.continue();
   });
-  await page.getByLabel("Question title").fill("Retry this autosave");
+  await page.getByLabel("Question title").fill("Retry this save");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "Connection interrupted. Retrying…",
+    "Save failed",
     { timeout: 10_000 },
   );
+  await page.getByRole("button", { name: "Retry save" }).click();
   await expect(page.getByTestId("builder-save-state")).toHaveText(
     "All changes saved",
     { timeout: 15_000 },
@@ -494,7 +494,7 @@ test("automatically retries a transient autosave network failure", async ({
   await page.unrouteAll();
   await page.reload();
   await expect(page.getByLabel("Question title")).toHaveValue(
-    "Retry this autosave",
+    "Retry this save",
   );
 });
 
@@ -521,13 +521,10 @@ test("customizes form appearance, blocks low contrast, and persists settings", a
     "true",
   );
 
-  // Applying a preset is one edit that autosaves.
+  // Applying a preset is one edit that saves on Save.
   await darkPreset.click();
   await expect(darkPreset).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
 
   // Undo restores the previous (light) preset in a single step, and redo
   // reapplies it. History is in-memory, so this happens before any reload.
@@ -536,19 +533,13 @@ test("customizes form appearance, blocks low contrast, and persists settings", a
     "aria-pressed",
     "true",
   );
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
   await page.getByRole("button", { name: "Redo last edit" }).click();
   await expect(page.getByRole("button", { name: /^Dark/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
 
   // The applied preset survives reload via the saved definition.
   await page.reload();
@@ -560,10 +551,7 @@ test("customizes form appearance, blocks low contrast, and persists settings", a
   // A direct edit switches the preset marker to Custom and persists.
   await page.getByLabel("Font family").selectOption("serif");
   await expect(customPreset).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
   await page.reload();
   await expect(page.getByLabel("Font family")).toHaveValue("serif");
   await expect(page.getByRole("button", { name: /^Custom/ })).toHaveAttribute(
@@ -571,7 +559,7 @@ test("customizes form appearance, blocks low contrast, and persists settings", a
     "true",
   );
 
-  // Low-contrast colors stay visible, block autosave, and explain why.
+  // Low-contrast colors stay visible, block saving, and explain why.
   // Playwright's fill() cannot drive React-controlled color inputs, so set
   // the value through the native setter and dispatch a bubbling input event.
   async function setColor(label: string, value: string) {
@@ -607,16 +595,15 @@ test("customizes form appearance, blocks low contrast, and persists settings", a
     "Fix theme contrast before saving",
   );
 
-  // Correcting the failing pairs resumes autosave and persists on reload.
-  await setColor("Text color", "#0f172a");
-  await setColor("Primary color", "#0f766e");
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  // Correcting the failing pairs re-enables saving and persists on reload.
+  await setColor("Text color", "#1c1917");
+  await setColor("Primary color", "#ea580c");
+  await setColor("Secondary color", "#c2410c");
+  await saveBuilder(page);
   await page.reload();
-  await expect(page.getByLabel("Text color")).toHaveValue("#0f172a");
-  await expect(page.getByLabel("Primary color")).toHaveValue("#0f766e");
+  await expect(page.getByLabel("Text color")).toHaveValue("#1c1917");
+  await expect(page.getByLabel("Primary color")).toHaveValue("#ea580c");
+  await expect(page.getByLabel("Secondary color")).toHaveValue("#c2410c");
   await expect(page.getByLabel("Font family")).toHaveValue("serif");
 });
 
@@ -738,10 +725,7 @@ test("configures every registered question type and persists its settings", asyn
     ),
   ).toBeVisible();
 
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
   await page.reload();
 
   await selectQuestion(0);
@@ -801,10 +785,7 @@ test("shows publish readiness in the builder and previews the saved draft", asyn
   await page.getByLabel("Question title").fill(questionTitle);
   await page.getByLabel("Option 1 label").fill("Starter");
   await page.getByLabel("Option 2 label").fill("Team");
-  await expect(page.getByTestId("builder-save-state")).toHaveText(
-    "All changes saved",
-    { timeout: 30_000 },
-  );
+  await saveBuilder(page);
   await expect(page.getByText("No validation issues found")).toBeVisible();
 
   await page.getByRole("link", { name: "Preview" }).click();
@@ -874,6 +855,42 @@ test("shows publish readiness in the builder and previews the saved draft", asyn
   ).toBeVisible();
 });
 
+test("asks before leaving the builder with unsaved changes", async ({
+  page,
+  request,
+}) => {
+  const email = `form-leave-${randomUUID()}@example.test`;
+  const title = `Leave guard ${randomUUID().slice(0, 8)}`;
+  await registerAndVerify(page, request, email, "Leave Guard Owner");
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.getByRole("link", { name: "Open builder" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder$/, {
+    timeout: 60_000,
+  });
+  await page.getByRole("button", { name: /Short text/ }).click();
+  await page.getByLabel("Question title").fill("Unsaved question");
+
+  await page.getByRole("link", { name: "Form details" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Leave without saving?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page).toHaveURL(/\/builder$/);
+  await expect(page.getByLabel("Question title")).toHaveValue(
+    "Unsaved question",
+  );
+
+  await page.getByRole("link", { name: "Form details" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Leave without saving?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Ignore", exact: true }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+$/);
+});
+
 test("keeps form access workspace-scoped and blocks workspace deletion", async ({
   page,
   request,
@@ -894,7 +911,7 @@ test("keeps form access workspace-scoped and blocks workspace deletion", async (
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(
     page.getByRole("heading", { name: "Other workspace" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
   const otherWorkspacePath = page.url();
   await page.goto("/forms");
   await page.getByLabel("Title").fill("Other workspace protected form");

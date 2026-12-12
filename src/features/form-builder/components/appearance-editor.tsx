@@ -37,7 +37,7 @@ const presetLabels: Record<ThemePresetV2, string> = {
 };
 
 const presetDescriptions: Record<ThemePresetV2, string> = {
-  light: "Clean light theme with teal accents",
+  light: "Clean light theme with orange accents",
   dark: "Dark theme with strong light-on-dark contrast",
   minimal: "Minimal design with neutral tones",
   modern: "Contemporary with indigo and violet accents",
@@ -240,8 +240,8 @@ export function AppearanceEditor({
           <h2>Appearance</h2>
         </CardTitle>
         <CardDescription>
-          Choose a preset or fine-tune colors and styles. Changes save with the
-          form definition through autosave.
+          Choose a preset or fine-tune colors and styles. Changes are saved with
+          the form definition when you click Save.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-6">
@@ -482,7 +482,7 @@ export function AppearanceEditor({
                 ) : null}
               </ul>
               <span className="mt-1 block">
-                Adjust the colors above to meet the minimum ratios. Autosave is
+                Adjust the colors above to meet the minimum ratios. Saving is
                 paused until the theme is valid again.
               </span>
             </AlertDescription>

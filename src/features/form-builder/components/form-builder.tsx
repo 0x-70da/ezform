@@ -1,11 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable } from "@dnd-kit/react/sortable";
-import { ArrowLeft, Eye, Plus, Redo2, RotateCcw, Undo2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Eye,
+  Plus,
+  Redo2,
+  RotateCcw,
+  Save,
+  Undo2,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -38,7 +47,16 @@ import {
   writeRecoveryRecord,
   type BuilderRecoveryRecord,
 } from "../recovery";
-import { createAutosaveCoordinator } from "../autosave";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { SortableQuestion } from "./sortable-question";
 import { QuestionConfigEditor } from "./question-config-editor";
 import { AppearanceEditor } from "./appearance-editor";
@@ -83,14 +101,19 @@ export function FormBuilder({
     useState<BuilderRecoveryRecord | null>(null);
   const [recoveryInitialized, setRecoveryInitialized] = useState(false);
   const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
-  const retryRef = useRef<(() => void) | null>(null);
-  const invalidDraftRef = useRef(hasInvalidConfigDraft);
+  const router = useRouter();
+  const saveInFlightRef = useRef(false);
+  const needsSaveRef = useRef(false);
+  const ignoreLeaveGuardRef = useRef(false);
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<
+    { kind: "href"; href: string } | { kind: "back" } | null
+  >(null);
   const documentDirty = isBuilderDirty(state);
   const hasInvalidThemeDraft =
     getThemeContrastIssues(state.definition.theme).length > 0;
   const dirty = documentDirty || hasInvalidConfigDraft;
-  const isPending =
-    state.saveStatus === "saving" || state.saveStatus === "retrying";
+  const isPending = state.saveStatus === "saving";
   const canEdit = editable && state.saveStatus !== "conflict";
   const selectedQuestion =
     state.definition.questions.find(
@@ -139,51 +162,133 @@ export function FormBuilder({
     setRecoveryInitialized(true);
   }, [editable, formId, initialDefinition, initialRevision, userId]);
 
+  const needsSave =
+    editable &&
+    (documentDirty ||
+      hasInvalidConfigDraft ||
+      hasInvalidThemeDraft ||
+      isPending);
+
+  useEffect(() => {
+    needsSaveRef.current = needsSave;
+  }, [needsSave]);
+
+  async function saveNow() {
+    if (saveInFlightRef.current) return;
+    const current = store.getState();
+    if (
+      !isBuilderDirty(current) ||
+      getThemeContrastIssues(current.definition.theme).length > 0 ||
+      current.saveStatus === "conflict"
+    ) {
+      return;
+    }
+    saveInFlightRef.current = true;
+    store.getState().markSaving();
+    try {
+      const result = await saveBuilderDefinitionAction({
+        formId,
+        definition: current.definition,
+        expectedRevision: current.revision,
+      });
+      if (result.ok) {
+        store.getState().markSaved(current.definition, result.revision);
+      } else if (result.code === "CONFLICT") {
+        store.getState().markConflict(result.message);
+      } else {
+        store.getState().markError(result.message);
+      }
+    } catch {
+      store
+        .getState()
+        .markError(
+          "Save failed. Your changes are still here; try again when ready.",
+        );
+    } finally {
+      saveInFlightRef.current = false;
+    }
+  }
+
+  const canSave =
+    editable &&
+    canEdit &&
+    documentDirty &&
+    !hasInvalidConfigDraft &&
+    !hasInvalidThemeDraft &&
+    !isPending &&
+    state.saveStatus !== "conflict" &&
+    state.saveStatus !== "error";
+
+  // Guard in-app navigation while there are unsaved changes: intercept
+  // same-tab link clicks and the browser back button, and ask first.
   useEffect(() => {
     if (!editable) return;
-    const coordinator = createAutosaveCoordinator({
-      getSnapshot: () => {
-        const current = store.getState();
-        return {
-          definition: current.definition,
-          serialized: getBuilderSnapshot(current.definition),
-          revision: current.revision,
-          dirty: isBuilderDirty(current),
-          blocked:
-            invalidDraftRef.current ||
-            getThemeContrastIssues(current.definition.theme).length > 0 ||
-            current.saveStatus === "conflict" ||
-            current.saveStatus === "error",
-        };
-      },
-      save: (definition, expectedRevision) =>
-        saveBuilderDefinitionAction({ formId, expectedRevision, definition }),
-      onScheduled: () => store.getState().markScheduled(),
-      onSaving: () => store.getState().markSaving(),
-      onRetrying: () => store.getState().markRetrying(),
-      onSaved: (definition, revision) =>
-        store.getState().markSaved(definition, revision),
-      onError: (message) => store.getState().markError(message),
-      onConflict: (message) => store.getState().markConflict(message),
-    });
-    retryRef.current = () => coordinator.retry();
-    const unsubscribe = store.subscribe((next, previous) => {
+    function onClick(event: MouseEvent) {
       if (
-        next.definition !== previous.definition ||
-        next.revision !== previous.revision
+        ignoreLeaveGuardRef.current ||
+        !needsSaveRef.current ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
       ) {
-        coordinator.schedule();
+        return;
       }
-    });
-    if (isBuilderDirty(store.getState()) && !hasInvalidConfigDraft) {
-      coordinator.schedule();
+      const target = event.target as HTMLElement | null;
+      const anchor = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === "_blank") return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      const destination = `${url.pathname}${url.search}${url.hash}`;
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (destination === current) return;
+      event.preventDefault();
+      setPendingLeave({ kind: "href", href: destination });
+      setLeaveDialogOpen(true);
     }
-    return () => {
-      unsubscribe();
-      coordinator.dispose();
-      retryRef.current = null;
-    };
-  }, [editable, formId, store]);
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [editable]);
+
+  useEffect(() => {
+    if (!needsSave) return;
+    window.history.pushState(
+      { formflowLeaveGuard: true },
+      "",
+      window.location.href,
+    );
+    function onPopState() {
+      if (ignoreLeaveGuardRef.current) return;
+      window.history.pushState(
+        { formflowLeaveGuard: true },
+        "",
+        window.location.href,
+      );
+      setPendingLeave({ kind: "back" });
+      setLeaveDialogOpen(true);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [needsSave]);
+
+  function cancelLeave() {
+    setPendingLeave(null);
+    setLeaveDialogOpen(false);
+  }
+
+  function ignoreLeave() {
+    ignoreLeaveGuardRef.current = true;
+    const pending = pendingLeave;
+    setPendingLeave(null);
+    setLeaveDialogOpen(false);
+    if (pending?.kind === "href") {
+      router.push(pending.href);
+    } else if (pending?.kind === "back") {
+      window.history.back();
+    }
+  }
 
   useEffect(() => {
     if (!editable || !recoveryInitialized) return;
@@ -299,17 +404,13 @@ export function FormBuilder({
       ? "Fix theme contrast before saving"
       : state.saveStatus === "saving"
         ? "Saving…"
-        : state.saveStatus === "retrying"
-          ? "Connection interrupted. Retrying…"
-          : state.saveStatus === "scheduled"
-            ? "Saving soon…"
-            : state.saveStatus === "error"
-              ? "Save failed"
-              : state.saveStatus === "conflict"
-                ? "Newer server version detected"
-                : dirty
-                  ? "Unsaved changes"
-                  : "All changes saved";
+        : state.saveStatus === "error"
+          ? "Save failed"
+          : state.saveStatus === "conflict"
+            ? "Newer server version detected"
+            : dirty
+              ? "Unsaved changes"
+              : "All changes saved";
 
   return (
     <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
@@ -346,12 +447,27 @@ export function FormBuilder({
           >
             {saveStatusText}
           </p>
+          {editable ? (
+            <Button
+              type="button"
+              onClick={() => void saveNow()}
+              disabled={!canSave}
+              title={
+                canSave
+                  ? undefined
+                  : "Save is available when there are valid unsaved changes"
+              }
+            >
+              <Save data-icon="inline-start" aria-hidden="true" />
+              {isPending ? "Saving…" : "Save"}
+            </Button>
+          ) : null}
           {previewDisabled ? (
             <Button
               type="button"
               variant="outline"
               disabled
-              title="Preview shows the last saved version — wait for saving to finish"
+              title="Preview shows the last saved version — save your changes first"
             >
               <Eye data-icon="inline-start" aria-hidden="true" />
               Preview
@@ -398,9 +514,14 @@ export function FormBuilder({
                   type="button"
                   onClick={() => {
                     store.getState().resumeSave();
-                    retryRef.current?.();
+                    void saveNow();
                   }}
-                  disabled={!dirty || hasInvalidConfigDraft}
+                  disabled={
+                    !dirty ||
+                    hasInvalidConfigDraft ||
+                    hasInvalidThemeDraft ||
+                    isPending
+                  }
                 >
                   <RotateCcw data-icon="inline-start" aria-hidden="true" />
                   Retry save
@@ -689,7 +810,6 @@ export function FormBuilder({
                     );
                   }}
                   onValidityChange={(invalid) => {
-                    invalidDraftRef.current = invalid;
                     setHasInvalidConfigDraft(invalid);
                   }}
                 />
@@ -713,6 +833,30 @@ export function FormBuilder({
           store.getState().dispatch({ type: "applyPreset", preset })
         }
       />
+
+      <AlertDialog
+        open={leaveDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) cancelLeave();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have unsaved changes in this form builder. Leaving now will
+              not save them to the server. A browser-local draft may still be
+              available to restore when you return.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={cancelLeave}>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={ignoreLeave}>
+              Ignore
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
