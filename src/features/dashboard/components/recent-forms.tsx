@@ -45,7 +45,10 @@ export function RecentForms({
         {forms.length > 0 ? (
           <ul className="flex flex-col">
             {forms.map((form) => (
-              <li key={form.id} className="border-b border-border last:border-b-0">
+              <li
+                key={form.id}
+                className="border-b border-border last:border-b-0"
+              >
                 <Link
                   href={`/forms/${form.id}`}
                   className="group flex items-center justify-between gap-3 py-3"
@@ -59,7 +62,9 @@ export function RecentForms({
                     </span>
                   </span>
                   <Badge
-                    variant={form.status === "ARCHIVED" ? "secondary" : "outline"}
+                    variant={
+                      form.status === "ARCHIVED" ? "secondary" : "outline"
+                    }
                     className="shrink-0 capitalize"
                   >
                     {form.status.toLowerCase()}

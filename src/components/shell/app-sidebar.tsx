@@ -27,13 +27,7 @@ import {
 import type { ShellWorkspace } from "./types";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
-function NavMenuItem({
-  item,
-  pathname,
-}: {
-  item: NavItem;
-  pathname: string;
-}) {
+function NavMenuItem({ item, pathname }: { item: NavItem; pathname: string }) {
   const Icon = item.icon;
   const active = isNavItemActive(item, pathname);
   return (
@@ -42,10 +36,7 @@ function NavMenuItem({
         isActive={active}
         tooltip={item.label}
         render={
-          <Link
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-          />
+          <Link href={item.href} aria-current={active ? "page" : undefined} />
         }
       >
         <Icon aria-hidden="true" />

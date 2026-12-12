@@ -47,9 +47,7 @@ describe("navigation active matching", () => {
       "Forms",
       "Workspaces",
     ]);
-    expect(footerNavItems.map((navItem) => navItem.label)).toEqual([
-      "Account",
-    ]);
+    expect(footerNavItems.map((navItem) => navItem.label)).toEqual(["Account"]);
   });
 
   it("resolves the active label across primary and footer items", () => {

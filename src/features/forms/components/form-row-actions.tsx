@@ -74,7 +74,9 @@ export function FormRowActions({
             Open details
           </DropdownMenuItem>
           {canUpdate ? (
-            <DropdownMenuItem render={<Link href={`/forms/${formId}/builder`} />}>
+            <DropdownMenuItem
+              render={<Link href={`/forms/${formId}/builder`} />}
+            >
               <SquarePen aria-hidden="true" />
               Open builder
             </DropdownMenuItem>
