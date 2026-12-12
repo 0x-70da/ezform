@@ -16,10 +16,10 @@ function migrateV1ToV2(v1: Record<string, unknown>): Record<string, unknown> {
   const theme = v1.theme as Record<string, unknown> | undefined;
   const migratedTheme: Record<string, unknown> = {
     preset: "custom",
-    primaryColor: "#0f766e",
-    secondaryColor: "#0d9488",
+    primaryColor: "#ea580c",
+    secondaryColor: "#c2410c",
     backgroundColor: "#ffffff",
-    textColor: "#0f172a",
+    textColor: "#1c1917",
     fontFamily: "system",
     fontScale: "standard",
     buttonStyle: "solid",
