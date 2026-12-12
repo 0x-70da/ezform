@@ -19,7 +19,7 @@ export function FormField({ label, error, id, ...props }: FormFieldProps) {
         id={fieldId}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : undefined}
-        className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-700 focus:ring-4 focus:ring-emerald-700/10 disabled:cursor-not-allowed disabled:bg-slate-100"
+        className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-orange-600 focus:ring-4 focus:ring-orange-600/10 disabled:cursor-not-allowed disabled:bg-slate-100"
       />
       {error ? (
         <p id={errorId} className="text-sm text-rose-700">
@@ -54,4 +54,4 @@ export function FormStatus({
 }
 
 export const submitButtonClass =
-  "inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 disabled:cursor-not-allowed disabled:opacity-60";
