@@ -6,6 +6,7 @@ import {
   type FormDefinition,
 } from "@/lib/form-definition";
 import { PreviewQuestion } from "./question-renderer-registry";
+import { FormProgress } from "./form-progress";
 
 type Step =
   | { kind: "welcome" }
@@ -120,46 +121,22 @@ export function PreviewConversational({
   return (
     <div className="flex flex-col gap-6">
       {definition.settings.showProgress && questionTotal > 0 ? (
-        <div className="flex flex-col gap-2">
-          <div
-            role="progressbar"
-            aria-label="Preview progress"
-            aria-valuemin={0}
-            aria-valuemax={questionTotal}
-            aria-valuenow={
-              step.kind === "question"
-                ? step.index + 1
-                : step.kind === "thank-you"
-                  ? questionTotal
-                  : 0
-            }
-            className="h-2 w-full overflow-hidden"
-            style={{
-              backgroundColor: `${theme.textColor}26`,
-              borderRadius: getThemeBorderRadius(theme.borderRadius),
-            }}
-          >
-            <div
-              className="h-full transition-[width]"
-              style={{
-                backgroundColor: theme.primaryColor,
-                borderRadius: getThemeBorderRadius(theme.borderRadius),
-                width: `${
-                  step.kind === "question"
-                    ? ((step.index + 1) / questionTotal) * 100
-                    : step.kind === "thank-you"
-                      ? 100
-                      : 0
-                }%`,
-              }}
-            />
-          </div>
-          <p className="text-sm opacity-80">
-            {step.kind === "thank-you"
+        <FormProgress
+          theme={theme}
+          max={questionTotal}
+          value={
+            step.kind === "question"
+              ? step.index + 1
+              : step.kind === "thank-you"
+                ? questionTotal
+                : 0
+          }
+          label={
+            step.kind === "thank-you"
               ? "Complete"
-              : `Question ${questionStepNumber ?? 0} of ${questionTotal}`}
-          </p>
-        </div>
+              : `Question ${questionStepNumber ?? 0} of ${questionTotal}`
+          }
+        />
       ) : null}
 
       {content}

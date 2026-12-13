@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Controller, useForm, type Resolver } from "react-hook-form";
+import dynamic from "next/dynamic";
+import {
+  Controller,
+  useForm,
+  type FieldErrors,
+  type Resolver,
+} from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   buildAnswerSchema,
@@ -14,6 +20,21 @@ import {
 import { QuestionSection } from "./question-renderer-registry";
 
 type Theme = FormDefinition["theme"];
+
+const PublicConversationalForm = dynamic(
+  () =>
+    import("./public-conversational-form").then(
+      (mod) => mod.PublicConversationalForm,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div aria-busy="true" className="min-h-64">
+        <span className="sr-only">Loading form…</span>
+      </div>
+    ),
+  },
+);
 
 function shellStyle(theme: Theme): CSSProperties {
   return {
@@ -43,9 +64,12 @@ function submitStyle(theme: Theme): CSSProperties {
 }
 
 /**
- * Interactive public renderer (stacked baseline layout). Answers live only
- * in this form instance; validation runs through the generated Zod schema
- * shared with the future server-side submission path (MVP-17).
+ * Interactive public renderer. One React Hook Form instance (schema
+ * generated from the definition) is shared by both layout shells:
+ * conversational (lazy-loaded, MVP-14) and stacked classic (MVP-15
+ * refines it). Answers live only in this form instance; validation runs
+ * through the generated Zod schema shared with the future server-side
+ * submission path (MVP-17).
  */
 export function PublicForm({
   title,
@@ -65,26 +89,26 @@ export function PublicForm({
     setHydrated(true);
   }, []);
 
+  const form = useForm<FormAnswers>({
+    resolver: zodResolver(schema) as Resolver<FormAnswers>,
+    defaultValues: {},
+  });
   const {
     control,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormAnswers>({
-    resolver: zodResolver(schema) as Resolver<FormAnswers>,
-    defaultValues: {},
-  });
+  } = form;
 
-  const onSubmit = handleSubmit(
-    () => setSubmitted(true),
-    (formErrors) => {
-      const firstInvalid = definition.questions.find(
-        (question) => formErrors[question.id],
-      );
-      if (firstInvalid) {
-        document.getElementById(`${firstInvalid.id}-control`)?.focus();
-      }
-    },
-  );
+  function focusFirstInvalid(formErrors: FieldErrors<FormAnswers>) {
+    const firstInvalid = definition.questions.find(
+      (question) => formErrors[question.id],
+    );
+    if (firstInvalid) {
+      document.getElementById(`${firstInvalid.id}-control`)?.focus();
+    }
+  }
+
+  const onSubmit = handleSubmit(() => setSubmitted(true), focusFirstInvalid);
 
   if (submitted) {
     return (
@@ -102,6 +126,28 @@ export function PublicForm({
           not being collected yet.
         </p>
       </div>
+    );
+  }
+
+  if (definition.settings.layout === "conversational") {
+    return (
+      <form
+        noValidate
+        style={shellStyle(theme)}
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <div className="p-6 sm:p-8">
+          <PublicConversationalForm
+            title={title}
+            description={description}
+            definition={definition}
+            form={form}
+            hydrated={hydrated}
+            onValidSubmit={() => setSubmitted(true)}
+            onInvalidSubmit={focusFirstInvalid}
+          />
+        </div>
+      </form>
     );
   }
 
