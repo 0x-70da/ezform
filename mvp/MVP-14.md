@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned (replanned against the shipped MVP-13 renderer). This milestone adds the one-question-at-a-time conversational experience to the public renderer, with restrained directional transitions via the Motion library. It does not add submission, conditional logic, or classic-layout refinements.
+Implemented on `feat/mvp-14-conversational` (stacked on the MVP-13 branch). Verification: format, typecheck, lint, unit tests (129 passed, 16 DB-gated skipped by default), DB-gated suite (145 passed), database check, local Playwright (26/26), production build — all PASS. BrowserStack results are recorded in the delivery record below. One new dependency was added (`motion`, imported only by the conversational shell and lazy-loaded). Context7 was consulted for Motion (`AnimatePresence`, `useReducedMotion`, `MotionConfig`) and React Hook Form APIs; BrowserStack was driven through the project's SDK with credentials supplied via a private prompt (never written to the repo).
 
 ## Product outcome
 
@@ -175,7 +175,57 @@ pnpm build               # confirm conversational/Motion chunking in output
 
 ## Delivery record
 
-To be completed after implementation: navigation machine contract, Motion usage and bundle impact, reduced-motion behavior, files changed, dependency status, unit/E2E/browser results, accessibility/security findings, commits, push status, and known limitations.
+### Navigation machine
+
+`src/features/form-renderer/conversational-state.ts` derives steps (welcome when enabled, then questions by stable id) and reduces `next`/`back` actions with direction tracking, clamping, and back-policy rejection — no React/DOM dependencies, unit-tested including repeated-action clamping. The thank-you screen is not a machine step: the final Continue submits through the shared RHF `handleSubmit` path and `PublicForm`'s existing submitted state renders thank-you.
+
+### Conversational shell and Motion usage
+
+`PublicForm` now owns one RHF instance and switches shells by layout: classic keeps the MVP-13 stacked body verbatim; conversational is lazy-loaded via `next/dynamic` (`ssr: false`, shell-sized loading placeholder) from `public-conversational-form.tsx`. The shell renders one `Controller` + `QuestionSection` per step, validates via `form.trigger(questionId)` before advancing (final step runs full submit), preserves answers across unmounts (RHF default retention — Back-retains-answer is E2E-covered), supports Enter-to-continue on single-line inputs only, manages focus (step heading on success, invalid control on failure) and a single polite announcer, and respects `allowBackNavigation` in both UI and machine.
+
+Transitions use `motion` (`AnimatePresence` custom-direction variants, ~180ms opacity/±24px slide, sync mode, `initial={false}`), imported only by the conversational shell. Exiting steps are wrapped in a presence gate (`aria-hidden` + `inert` + pointer-transparent via `usePresence`) so duplicates never reach assistive technology or input. Reduced motion is honored two ways: `useReducedMotion()` swaps to a plain immediate step render (no presence layer), and `MotionConfig reducedMotion="user"` guards any stray transform animation. State transitions never wait for animation completion. A canonical-pattern fix was required during development: the `motion.div` must be the direct `AnimatePresence` child (presence gate inside it) or exits never complete — covered by the E2E progression tests.
+
+### Shared progress
+
+Progress markup/logic was extracted from the authenticated preview into `FormProgress` (`form-progress.tsx`), now used by both the public conversational shell and `PreviewConversational` (behavior unchanged; MVP-12 preview tests green).
+
+### Files changed
+
+- `package.json` / lockfile: added `motion` (only new dependency).
+- `src/features/form-renderer/conversational-state.ts` + `.test.ts` (new): pure navigation machine.
+- `src/features/form-renderer/public-conversational-form.tsx` (new): shell with RHF step validation, Motion presence, focus/announcer, Enter-to-continue.
+- `src/features/form-renderer/form-progress.tsx` (new): shared progress indicator.
+- `src/features/form-renderer/public-form.tsx`: shared form setup, layout switch, lazy conversational import.
+- `src/features/form-renderer/question-renderer-registry.tsx`: section headings are now programmatic-focus targets (`tabIndex={-1}`).
+- `src/features/form-renderer/preview-conversational.tsx`: uses shared `FormProgress`.
+- `e2e/public-forms.spec.ts`: conversational journey (validation gating + focus, Enter advance, back retention, final submit), back-policy variant, reduced-motion context.
+- `README.md`, this document.
+
+### Dependencies, database, and security
+
+One new dependency (`motion`), confined to the lazy-loaded conversational chunk; classic pages don't ship it (dynamic import). No database changes, no migrations. Answers remain in-memory in the RHF instance only — E2E asserts filled answer values never appear in browser storage; no network submission exists yet (MVP-17). Snapshot loading and validation boundaries are unchanged from MVP-13.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Format | PASS |
+| TypeScript | PASS |
+| Lint | PASS |
+| Unit tests | PASS — 129 passed, 16 DB-gated skipped |
+| DB-gated suite | PASS — 145 passed |
+| Database sanity | PASS |
+| Local Playwright | PASS — 26/26 |
+| BrowserStack Automate | Full run 24/26 — conversational journeys passed; two remote flakes (workspace-switch socket-idle, forms-list menu pre-hydration click). Focused reruns PASS for both (workspace switch, lifecycle with menu-click retry): https://automate.browserstack.com/dashboard/v2/builds/a8c1b869be490ed2dd47873f5b4fbc45e1086a11 · Full run: https://automate.browserstack.com/dashboard/v2/builds/d03a111e570ae731ef46b2ef02999ff5e1efc5e3 |
+| Production build | PASS (conversational shell code-split via dynamic import) |
+| Visual review | Playwright screenshots (welcome, question step with progress/Back/Continue) reviewed |
+
+### Known limitations
+
+- Conversational rendering is public-only; the authenticated preview keeps its simple step-through (convergence is a later cleanup).
+- Progress variants (`steps`/`minimal`) render as the same bar with different labels — refined visual variants can follow with the theme work.
+- Welcome-step progress reads "Question 0 of N" (mirrors the preview); harmless but could be relabeled later.
+- Real submission on final Continue arrives in MVP-17; until then the thank-you state carries the not-collecting note.
 
 ## Next MVP
 
