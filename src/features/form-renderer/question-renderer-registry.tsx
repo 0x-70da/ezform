@@ -2,6 +2,7 @@ import type { CSSProperties, FC } from "react";
 import { Star } from "lucide-react";
 import {
   getThemeBorderRadius,
+  type AnswerValue,
   type FormDefinition,
   type QuestionDefinition,
   type QuestionType,
@@ -9,20 +10,29 @@ import {
 
 type Theme = FormDefinition["theme"];
 
-type PreviewControlProps<Q extends QuestionDefinition = QuestionDefinition> = {
+export type RendererMode = "preview" | "interactive";
+
+export type QuestionControlProps<
+  Q extends QuestionDefinition = QuestionDefinition,
+> = {
   question: Q;
   theme: Theme;
+  mode: RendererMode;
+  value: AnswerValue | undefined;
+  onChange?: (value: AnswerValue) => void;
+  invalid?: boolean;
+  controlId: string;
 };
 
-type PreviewRegistry = {
-  [K in QuestionType]: FC<
-    PreviewControlProps<Extract<QuestionDefinition, { type: K }>>
+type QuestionComponent<Q extends QuestionDefinition> = FC<
+  QuestionControlProps<Q>
+>;
+
+type RendererRegistry = {
+  [K in QuestionType]: QuestionComponent<
+    Extract<QuestionDefinition, { type: K }>
   >;
 };
-
-function optionLabel(question: QuestionDefinition): string {
-  return question.title.trim() || "Untitled question";
-}
 
 function textInputStyle(theme: Theme): CSSProperties {
   const radius = getThemeBorderRadius(theme.borderRadius);
@@ -43,15 +53,15 @@ function textInputStyle(theme: Theme): CSSProperties {
   };
 }
 
-function outlineButtonStyle(theme: Theme): CSSProperties {
+function outlineButtonStyle(theme: Theme, selected: boolean): CSSProperties {
   return {
-    backgroundColor: "transparent",
+    backgroundColor: selected ? theme.primaryColor : "transparent",
     border: `1px solid ${theme.primaryColor}`,
     borderRadius:
       theme.buttonStyle === "pill"
         ? "9999px"
         : getThemeBorderRadius(theme.borderRadius),
-    color: theme.primaryColor,
+    color: selected ? theme.backgroundColor : theme.primaryColor,
     fontFamily: "inherit",
     fontSize: "inherit",
     padding: "0.5rem 1rem",
@@ -61,56 +71,60 @@ function outlineButtonStyle(theme: Theme): CSSProperties {
 function TextControl({
   question,
   theme,
+  mode,
+  value,
+  onChange,
+  invalid,
+  controlId,
   inputType,
   placeholder,
   multiline = false,
-}: {
-  question: QuestionDefinition;
-  theme: Theme;
+}: QuestionControlProps & {
   inputType?: string;
   placeholder?: string;
   multiline?: boolean;
 }) {
-  const label = optionLabel(question);
+  const disabled = mode === "preview";
+  const common = {
+    id: controlId,
+    disabled,
+    placeholder: placeholder ?? "",
+    "aria-labelledby": `${question.id}-title`,
+    "aria-invalid": invalid || undefined,
+    style: textInputStyle(theme),
+  } as const;
   if (multiline) {
     return (
       <textarea
-        disabled
+        {...common}
         rows={4}
-        placeholder={placeholder ?? ""}
-        aria-label={label}
-        style={textInputStyle(theme)}
+        value={typeof value === "string" ? value : ""}
+        onChange={(event) => onChange?.(event.currentTarget.value)}
       />
     );
   }
   return (
     <input
-      disabled
+      {...common}
       type={inputType}
-      placeholder={placeholder ?? ""}
-      aria-label={label}
-      style={textInputStyle(theme)}
+      value={typeof value === "string" ? value : ""}
+      onChange={(event) => onChange?.(event.currentTarget.value)}
     />
   );
 }
 
-const ShortTextPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "SHORT_TEXT" }>>
-> = ({ question, theme }) => (
-  <TextControl
-    question={question}
-    theme={theme}
-    placeholder={question.config.placeholder}
-  />
+const ShortTextControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "SHORT_TEXT" }>
+> = (props) => (
+  <TextControl {...props} placeholder={props.question.config.placeholder} />
 );
 
-const LongTextPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "LONG_TEXT" }>>
-> = ({ question, theme }) => (
+const LongTextControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "LONG_TEXT" }>
+> = (props) => (
   <TextControl
-    question={question}
-    theme={theme}
-    placeholder={question.config.placeholder}
+    {...props}
+    placeholder={props.question.config.placeholder}
     multiline
   />
 );
@@ -118,62 +132,84 @@ const LongTextPreview: FC<
 function ChoiceControl({
   question,
   theme,
+  mode,
+  value,
+  onChange,
+  controlId,
   inputType,
-}: {
-  question: Extract<
-    QuestionDefinition,
-    { type: "MULTIPLE_CHOICE" | "CHECKBOXES" }
-  >;
-  theme: Theme;
-  inputType: "radio" | "checkbox";
-}) {
+}: QuestionControlProps<
+  Extract<QuestionDefinition, { type: "MULTIPLE_CHOICE" | "CHECKBOXES" }>
+> & { inputType: "radio" | "checkbox" }) {
+  const disabled = mode === "preview";
   const headingId = `${question.id}-title`;
+  const selections = Array.isArray(value) ? value : [];
   return (
     <div
+      id={controlId}
+      tabIndex={-1}
       role="group"
       aria-labelledby={headingId}
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-2 outline-none"
     >
-      {question.config.options.map((option) => (
-        <label
-          key={option.id}
-          className="flex min-h-11 cursor-not-allowed items-center gap-3"
-        >
-          <input
-            type={inputType}
-            disabled
-            name={question.id}
-            value={option.id}
-            className="size-4 shrink-0"
-            style={{ accentColor: theme.primaryColor }}
-          />
-          <span>{option.label || "Option"}</span>
-        </label>
-      ))}
+      {question.config.options.map((option) => {
+        const checked =
+          inputType === "radio"
+            ? value === option.id
+            : selections.includes(option.id);
+        return (
+          <label
+            key={option.id}
+            className={`flex min-h-11 items-center gap-3 ${
+              disabled ? "cursor-not-allowed" : "cursor-pointer"
+            }`}
+          >
+            <input
+              type={inputType}
+              disabled={disabled}
+              name={question.id}
+              value={option.id}
+              checked={checked}
+              onChange={() => {
+                if (inputType === "radio") {
+                  onChange?.(option.id);
+                } else {
+                  onChange?.(
+                    checked
+                      ? selections.filter((id) => id !== option.id)
+                      : [...selections, option.id],
+                  );
+                }
+              }}
+              className="size-4 shrink-0"
+              style={{ accentColor: theme.primaryColor }}
+            />
+            <span>{option.label || "Option"}</span>
+          </label>
+        );
+      })}
     </div>
   );
 }
 
-const MultipleChoicePreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "MULTIPLE_CHOICE" }>>
-> = ({ question, theme }) => (
-  <ChoiceControl question={question} theme={theme} inputType="radio" />
-);
+const MultipleChoiceControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "MULTIPLE_CHOICE" }>
+> = (props) => <ChoiceControl {...props} inputType="radio" />;
 
-const CheckboxesPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "CHECKBOXES" }>>
-> = ({ question, theme }) => (
-  <ChoiceControl question={question} theme={theme} inputType="checkbox" />
-);
+const CheckboxesControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "CHECKBOXES" }>
+> = (props) => <ChoiceControl {...props} inputType="checkbox" />;
 
-const DropdownPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "DROPDOWN" }>>
-> = ({ question, theme }) => (
+const DropdownControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "DROPDOWN" }>
+> = ({ question, theme, mode, value, onChange, invalid, controlId }) => (
   <select
-    disabled
-    aria-label={optionLabel(question)}
+    id={controlId}
+    disabled={mode === "preview"}
+    aria-labelledby={question.id + "-title"}
+    aria-invalid={invalid || undefined}
     style={textInputStyle(theme)}
-    defaultValue=""
+    value={typeof value === "string" ? value : ""}
+    onChange={(event) => onChange?.(event.currentTarget.value)}
   >
     <option value="" disabled>
       {question.config.placeholder || "Choose an option"}
@@ -186,207 +222,252 @@ const DropdownPreview: FC<
   </select>
 );
 
-const EmailPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "EMAIL" }>>
-> = ({ question, theme }) => (
+const EmailControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "EMAIL" }>
+> = (props) => (
   <TextControl
-    question={question}
-    theme={theme}
+    {...props}
     inputType="email"
-    placeholder={question.config.placeholder}
+    placeholder={props.question.config.placeholder}
   />
 );
 
-const NumberPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "NUMBER" }>>
-> = ({ question, theme }) => (
-  <TextControl
-    question={question}
-    theme={theme}
-    inputType="number"
+const NumberControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "NUMBER" }>
+> = ({ question, theme, mode, value, onChange, invalid, controlId }) => (
+  <input
+    id={controlId}
+    disabled={mode === "preview"}
+    type="number"
+    inputMode="decimal"
     placeholder={question.config.placeholder}
+    aria-labelledby={question.id + "-title"}
+    aria-invalid={invalid || undefined}
+    style={textInputStyle(theme)}
+    value={typeof value === "number" ? String(value) : ""}
+    onChange={(event) => {
+      const raw = event.currentTarget.value;
+      onChange?.(raw.trim() === "" ? null : Number(raw));
+    }}
   />
 );
 
-const PhonePreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "PHONE" }>>
-> = ({ question, theme }) => (
+const PhoneControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "PHONE" }>
+> = (props) => (
   <TextControl
-    question={question}
-    theme={theme}
+    {...props}
     inputType="tel"
-    placeholder={question.config.placeholder}
+    placeholder={props.question.config.placeholder}
   />
 );
 
-const UrlPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "URL" }>>
-> = ({ question, theme }) => (
+const UrlControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "URL" }>
+> = (props) => (
   <TextControl
-    question={question}
-    theme={theme}
+    {...props}
     inputType="url"
-    placeholder={question.config.placeholder}
+    placeholder={props.question.config.placeholder}
   />
 );
 
-const DatePreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "DATE" }>>
-> = ({ question, theme }) => (
-  <TextControl question={question} theme={theme} inputType="date" />
-);
+const DateControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "DATE" }>
+> = (props) => <TextControl {...props} inputType="date" />;
 
-const RatingPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "RATING" }>>
-> = ({ question, theme }) => {
-  const values = Array.from({ length: question.config.scale }, (_, i) => i + 1);
+function NumericButtons({
+  question,
+  theme,
+  mode,
+  value,
+  onChange,
+  controlId,
+  values,
+  buttonClassName,
+  renderLabel,
+}: QuestionControlProps & {
+  values: number[];
+  buttonClassName: string;
+  renderLabel: (value: number) => React.ReactNode;
+}) {
   return (
     <div
+      id={controlId}
+      tabIndex={-1}
       role="group"
-      aria-label={optionLabel(question)}
-      className="flex flex-wrap gap-2"
+      aria-labelledby={question.id + "-title"}
+      className="flex flex-wrap gap-2 outline-none"
     >
-      {values.map((value) =>
-        question.config.style === "stars" ? (
+      {values.map((entry) => {
+        const selected = value === entry;
+        return (
           <button
-            key={value}
+            key={entry}
             type="button"
-            disabled
-            aria-label={`Rate ${value}`}
-            style={outlineButtonStyle(theme)}
-            className="inline-flex size-10 items-center justify-center"
+            disabled={mode === "preview"}
+            aria-label={`Rate ${entry}`}
+            aria-pressed={mode === "interactive" ? selected : undefined}
+            style={outlineButtonStyle(
+              theme,
+              mode === "interactive" && selected,
+            )}
+            className={buttonClassName}
+            onClick={() => onChange?.(entry)}
           >
-            <Star aria-hidden="true" className="size-5" />
+            {renderLabel(entry)}
           </button>
-        ) : (
-          <button
-            key={value}
-            type="button"
-            disabled
-            aria-label={`Rate ${value}`}
-            style={outlineButtonStyle(theme)}
-            className="size-10"
-          >
-            {value}
-          </button>
-        ),
-      )}
+        );
+      })}
     </div>
   );
-};
+}
 
-const OpinionScalePreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "OPINION_SCALE" }>>
-> = ({ question, theme }) => {
+const RatingControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "RATING" }>
+> = (props) => (
+  <NumericButtons
+    {...props}
+    values={Array.from(
+      { length: props.question.config.scale },
+      (_, i) => i + 1,
+    )}
+    buttonClassName={
+      props.question.config.style === "stars"
+        ? "inline-flex size-10 items-center justify-center"
+        : "size-10"
+    }
+    renderLabel={(entry) =>
+      props.question.config.style === "stars" ? (
+        <Star aria-hidden="true" className="size-5" />
+      ) : (
+        entry
+      )
+    }
+  />
+);
+
+const OpinionScaleControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "OPINION_SCALE" }>
+> = (props) => {
   const values: number[] = [];
   for (
-    let value = question.config.min;
-    value <= question.config.max;
+    let value = props.question.config.min;
+    value <= props.question.config.max;
     value += 1
   )
     values.push(value);
   return (
     <div className="flex flex-col gap-2">
-      <div
-        role="group"
-        aria-label={optionLabel(question)}
-        className="flex flex-wrap gap-2"
-      >
-        {values.map((value) => (
-          <button
-            key={value}
-            type="button"
-            disabled
-            aria-label={`Rate ${value}`}
-            style={outlineButtonStyle(theme)}
-            className="size-10"
-          >
-            {value}
-          </button>
-        ))}
-      </div>
-      {(question.config.minLabel || question.config.maxLabel) && (
+      <NumericButtons
+        {...props}
+        values={values}
+        buttonClassName="size-10"
+        renderLabel={(v) => v}
+      />
+      {(props.question.config.minLabel || props.question.config.maxLabel) && (
         <div className="flex justify-between text-sm opacity-80">
-          <span>{question.config.minLabel ?? ""}</span>
-          <span>{question.config.maxLabel ?? ""}</span>
+          <span>{props.question.config.minLabel ?? ""}</span>
+          <span>{props.question.config.maxLabel ?? ""}</span>
         </div>
       )}
     </div>
   );
 };
 
-const YesNoPreview: FC<
-  PreviewControlProps<Extract<QuestionDefinition, { type: "YES_NO" }>>
-> = ({ question, theme }) => (
+const YesNoControl: QuestionComponent<
+  Extract<QuestionDefinition, { type: "YES_NO" }>
+> = ({ question, theme, mode, value, onChange, controlId }) => (
   <div
+    id={controlId}
+    tabIndex={-1}
     role="group"
-    aria-label={optionLabel(question)}
-    className="flex flex-wrap gap-2"
+    aria-labelledby={question.id + "-title"}
+    className="flex flex-wrap gap-2 outline-none"
   >
-    {["Yes", "No"].map((label) => (
-      <button
-        key={label}
-        type="button"
-        disabled
-        style={outlineButtonStyle(theme)}
-        className="min-h-11 px-5"
-      >
-        {label}
-      </button>
-    ))}
+    {[
+      { label: "Yes", answer: true },
+      { label: "No", answer: false },
+    ].map(({ label, answer }) => {
+      const selected = value === answer;
+      return (
+        <button
+          key={label}
+          type="button"
+          disabled={mode === "preview"}
+          aria-pressed={mode === "interactive" ? selected : undefined}
+          style={outlineButtonStyle(theme, mode === "interactive" && selected)}
+          className="min-h-11 px-5"
+          onClick={() => onChange?.(answer)}
+        >
+          {label}
+        </button>
+      );
+    })}
   </div>
 );
 
 /**
- * Read-only respondent-style controls keyed by question type. MVP-13 extends
- * this registry with interactive/public modes; builder editors stay separate.
+ * Respondent controls keyed by question type. `preview` mode renders the
+ * same controls disabled with no bound value (used by the builder preview);
+ * `interactive` mode binds real answer state (public renderer). Controls
+ * are pure presentational components: a future animation layer wraps the
+ * section shells, never these controls.
  */
-export const questionPreviewRegistry: PreviewRegistry = {
-  SHORT_TEXT: ShortTextPreview,
-  LONG_TEXT: LongTextPreview,
-  MULTIPLE_CHOICE: MultipleChoicePreview,
-  CHECKBOXES: CheckboxesPreview,
-  DROPDOWN: DropdownPreview,
-  EMAIL: EmailPreview,
-  NUMBER: NumberPreview,
-  PHONE: PhonePreview,
-  URL: UrlPreview,
-  DATE: DatePreview,
-  RATING: RatingPreview,
-  OPINION_SCALE: OpinionScalePreview,
-  YES_NO: YesNoPreview,
+export const questionRendererRegistry: RendererRegistry = {
+  SHORT_TEXT: ShortTextControl,
+  LONG_TEXT: LongTextControl,
+  MULTIPLE_CHOICE: MultipleChoiceControl,
+  CHECKBOXES: CheckboxesControl,
+  DROPDOWN: DropdownControl,
+  EMAIL: EmailControl,
+  NUMBER: NumberControl,
+  PHONE: PhoneControl,
+  URL: UrlControl,
+  DATE: DateControl,
+  RATING: RatingControl,
+  OPINION_SCALE: OpinionScaleControl,
+  YES_NO: YesNoControl,
 };
 
-export function PreviewQuestionControl({
-  question,
-  theme,
-}: {
-  question: QuestionDefinition;
-  theme: Theme;
-}) {
-  const Control = questionPreviewRegistry[question.type] as FC<
-    PreviewControlProps<QuestionDefinition>
+export function QuestionControl(props: QuestionControlProps) {
+  const Control = questionRendererRegistry[props.question.type] as FC<
+    QuestionControlProps<QuestionDefinition>
   >;
-  return <Control question={question} theme={theme} />;
+  return <Control {...props} />;
 }
 
 /**
- * A question section: title (with required marker), description, and the
- * read-only control. Titles are plain text, never HTML.
+ * A question section: title (with required marker), description, control,
+ * and an optional inline error. Kept separate from the control so layout
+ * shells (and future animation wrappers) compose sections as units.
  */
-export function PreviewQuestion({
+export function QuestionSection({
   question,
   theme,
   headingLevel = 3,
+  mode,
+  value,
+  onChange,
+  error,
 }: {
   question: QuestionDefinition;
   theme: Theme;
   headingLevel?: 2 | 3;
+  mode: RendererMode;
+  value?: AnswerValue | undefined;
+  onChange?: (value: AnswerValue) => void;
+  error?: string;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const headingId = `${question.id}-title`;
+  const errorId = `${question.id}-error`;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section
+      aria-labelledby={headingId}
+      aria-describedby={error ? errorId : undefined}
+      className="flex flex-col gap-3"
+    >
       <div>
         <Heading
           id={headingId}
@@ -409,7 +490,40 @@ export function PreviewQuestion({
           </p>
         ) : null}
       </div>
-      <PreviewQuestionControl question={question} theme={theme} />
+      <QuestionControl
+        question={question}
+        theme={theme}
+        mode={mode}
+        value={value}
+        onChange={onChange}
+        invalid={Boolean(error)}
+        controlId={`${question.id}-control`}
+      />
+      {error ? (
+        <p id={errorId} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
     </section>
+  );
+}
+
+/** Read-only preview section (MVP-12 behavior preserved). */
+export function PreviewQuestion({
+  question,
+  theme,
+  headingLevel = 3,
+}: {
+  question: QuestionDefinition;
+  theme: Theme;
+  headingLevel?: 2 | 3;
+}) {
+  return (
+    <QuestionSection
+      question={question}
+      theme={theme}
+      headingLevel={headingLevel}
+      mode="preview"
+    />
   );
 }
