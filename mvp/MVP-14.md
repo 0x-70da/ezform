@@ -2,177 +2,234 @@
 
 ## Status
 
-Planned. This milestone builds the one-question-at-a-time respondent experience on the public renderer foundation from MVP-13. It adds deliberate, accessible transitions between questions and uses the existing question renderer registry and canonical form definition.
+Implemented on `feat/mvp-14-conversational` (stacked on the MVP-13 branch). Verification: format, typecheck, lint, unit tests (129 passed, 16 DB-gated skipped by default), DB-gated suite (145 passed), database check, local Playwright (26/26), production build — all PASS. BrowserStack results are recorded in the delivery record below. One new dependency was added (`motion`, imported only by the conversational shell and lazy-loaded). Context7 was consulted for Motion (`AnimatePresence`, `useReducedMotion`, `MotionConfig`) and React Hook Form APIs; BrowserStack was driven through the project's SDK with credentials supplied via a private prompt (never written to the repo).
 
 ## Product outcome
 
-A respondent can move through a published conversational form one question at a time, enter and revise answers, see progress, and navigate backward where allowed. Question changes provide restrained motion that communicates direction without delaying input or blocking navigation. The experience remains usable without animation, with keyboard and assistive technology, and under reduced-motion preferences.
+A respondent opening a published form whose layout is `conversational` moves through welcome → questions → thank-you one step at a time: answers persist in the shared React Hook Form instance, each Continue validates the current question before advancing, Back returns to the previous question with its answer intact (when policy allows), progress is visible, and step changes are accompanied by a short directional transition that never blocks input and is disabled entirely under reduced-motion preferences.
+
+## Mandatory context
+
+Read before implementing:
+
+1. `PLAN.md`, especially §9.1 (conversational mode), §9.2 (renderer requirements), §10 (logic is later), and §33 roadmap.
+2. `AGENTS.md`, especially Form Engine, Frontend, Validation, Security, and Testing standards. Forms in this codebase use React Hook Form + Zod — never hand-rolled `useState` validation.
+3. `mvp/MVP-13.md` **delivery record** (shipped): registry modes, `buildAnswerSchema`/`validateAnswers`, RHF `PublicForm`, hydration-gated Submit, snapshot loader. `mvp/MVP-12.md` for the authenticated preview (out of scope here except shared progress extraction).
+4. Current code: `src/features/form-renderer/*` (`public-form.tsx`, `question-renderer-registry.tsx`, `preview-conversational.tsx`, `preview-form.tsx`), `src/lib/form-definition/answer-validation.ts`, `src/app/(public)/f/[slug]/page.tsx`.
+5. Current Motion documentation through Context7 before coding (`motion` package, `motion/react` imports, `AnimatePresence` custom/direction variants, `useReducedMotion`, `MotionConfig reducedMotion="user"`). Verify React 19 / Next.js 16 compatibility at implementation time against the installed versions.
+
+If the repository conflicts with this plan, report the conflict before changing scope or architecture.
+
+## Current baseline
+
+- MVP-13 shipped: `/f/[slug]` public route over published snapshots, a stacked baseline `PublicForm` (both layouts render stacked today), mode-aware controlled registry controls, a separate `QuestionSection` wrapper, generated-Zod validation via React Hook Form `Controller`s, hydration-gated Submit, and a thank-you state with a not-collecting note.
+- The authenticated preview has its own simple conversational step-through (`preview-conversational.tsx`) with inline progress logic — preview-only, no validation or answers.
+- No motion/animation package is installed. No public conversational navigation exists; the pure navigation state machine does not exist yet.
 
 ## Product decisions
 
-1. **Build on MVP-13's renderer.** Reuse the public form route, validated published definition, question renderer registry, answer types, and security boundary. Do not fork question rendering or validation semantics for conversational layout.
-2. **Make navigation a deterministic state machine.** Track current question index/ID, in-memory answers, validation result, and transition direction/state in a focused conversational controller. Selection of the next question follows the form's linear question order; conditional logic remains MVP-20.
-3. **Keep answers in memory only.** This milestone supports editing and revisiting answers during the current page session. It does not submit, persist, or recover respondent data; server submission belongs to MVP-17 and partial-response recovery to MVP-24. Never put respondent answers in MVP-10 builder recovery storage.
-4. **Use motion for orientation.** Forward and backward navigation may use short horizontal/fade transitions. Transitions must not block input or require completion before another action can be taken. Use CSS-based motion with animation state that cleans up on `animationend`; provide an immediate, stable state when reduced motion is requested or animation is unavailable. Avoid adding an animation library unless implementation proves the existing stack cannot meet these requirements accessibly and reliably.
-5. **Manage focus explicitly.** After a successful question change, move focus to the new question heading or primary answer control according to the renderer contract, without stealing focus during validation errors. Announce question position and title through a single polite live region; do not make the entire animated panel an assertive announcement.
-6. **Keep navigation and validation clear.** Provide visible Continue and Back controls, support the documented keyboard continue action when safe, and preserve answers when moving back. A failed validation keeps the respondent on the same question, focuses the invalid control, and exposes the existing safe validation message.
-7. **Respect saved appearance.** Consume the theme contract from MVP-11 through validated renderer styling. Do not add a second theme system or arbitrary CSS. Theme changes affect presentation only and do not alter question or answer semantics.
-8. **Stay within conversational scope.** Welcome and thank-you screens should use the existing definition and renderer contracts where MVP-13 provides them. Do not add classic multi-question layout, logic branching, submission APIs, publishing, response persistence, analytics, or conditional endings here.
+1. **Reuse the MVP-13 renderer; add a conversational shell.** `PublicForm` keeps owning the single RHF form instance (schema from `buildAnswerSchema`, `Controller` per question) and chooses the layout shell by `definition.settings.layout`: `classic` → existing stacked body (refined in MVP-15), `conversational` → new conversational shell. No forked controls, validation, or answer state.
+2. **Navigation is a pure, testable state machine.** Add `src/features/form-renderer/conversational-state.ts`: steps derived from the definition (welcome when enabled, then questions in order), actions `next`/`back`, direction (`1 | -1 | 0`), and index clamped to bounds. It stores no answers (RHF owns them) and depends on no React/DOM APIs. The shell translates machine transitions into focus, announcements, and animation.
+3. **Advancement is validation-gated per step.** Continue calls RHF `trigger(questionId)`; only a valid result advances the machine. Welcome step has no validation (Start always advances). The final question's Continue runs full-form validation through the existing submit path (`handleSubmit`) and lands on the existing thank-you state. Failed validation keeps the respondent on the step, shows the inline error (MVP-13 pattern), and focuses the invalid control (`${questionId}-control`, groups are `tabIndex={-1}` containers).
+4. **Answers survive step unmounting.** Only the current step's `Controller` is mounted; RHF defaults (`shouldUnregister: false`) retain values for unmounted fields — verified by test (Back navigation shows the previously entered answer). Answers remain in-memory only: no storage, no network, no logging (MVP-17 owns submission).
+5. **Add the `motion` package — scoped to the conversational shell.** Motion (`motion/react`: `motion.div`, `AnimatePresence` with `custom` direction and dynamic variants, `usePresence`) provides enter/exit presence semantics React lacks natively. It is imported **only** by the conversational shell (and lazily loaded, decision 8); it never enters `src/lib/form-definition/`, control components, or validation logic. GSAP is rejected for this milestone (imperative DOM animation, no presence model); Three.js/WebGL accents remain a possible future layer and are out of scope.
+6. **Transitions are decorative; state is authoritative.** The machine advances synchronously on valid Continue — animation completion never commits navigation. `AnimatePresence mode="sync"` cross-fades/slides steps (opacity + ±24px, ~180ms, ease-out); exiting content is made inert for assistive technology (`aria-hidden` + `inert` via `usePresence`) and pointer-transparent. Rapid repeated Continue/Back cannot skip steps beyond one advance per validated click, lose answers, or strand exiting content; unmount cancels cleanly (Motion owns cleanup).
+7. **Reduced motion means no transition, instantly.** The shell reads `useReducedMotion()` (live-updating): when reduced, it renders the plain step swap with no `AnimatePresence` presence layer — same destination, focus, and announcement behavior. `MotionConfig reducedMotion="user"` wraps the conversational shell as a second guard so any stray transform animation is disabled while opacity may remain. The no-motion path is a first-class, tested path, not a fallback afterthought.
+8. **Classic forms don't pay for Motion.** The conversational shell is loaded with `next/dynamic` from `PublicForm` (client component) so stacked-layout pages don't ship the animation bundle. The loading fallback is a same-size shell placeholder to avoid layout shift. Verify bundle behavior in the production build output.
+9. **Focus and announcements are shell-owned, once per step.** On successful advance/back: focus the new step heading (`tabIndex={-1}`), and update a single visually-hidden `aria-live="polite"` announcer with `Question X of Y: <title>` (welcome/thank-you variants included). Validation failure focuses the invalid control instead and does not announce a step change. Exiting steps are never focusable (decision 6).
+10. **Enter advances only where it's safe.** Enter-to-continue is handled at form level for single-line inputs only (`text`, `email`, `url`, `tel`, `number`, `date`): it triggers the same validated advance and prevents default submission side effects. Textarea keeps native Enter (newlines), select/buttons/radios/checkboxes keep native keyboard behavior.
+11. **Progress is shared, theme-driven, and policy-driven.** Extract the preview's progress bar/text into a shared `FormProgress` component in the renderer feature (used by public conversational now, authenticated preview after refactor). It renders only when `settings.showProgress` is true, counts question steps only (welcome excluded, thank-you = complete), and uses the snapshot theme colors/radius through the existing pure mappings. `progressStyle` variants beyond bar/steps/minimal spacing stay simplified in this milestone.
+12. **Back policy is explicit.** `allowBackNavigation: false` hides the Back button and makes the machine reject `back` (defense in depth). Answers are never cleared by navigation.
+13. **Preview is unchanged.** The authenticated preview keeps its simple step-through (it gains only the shared `FormProgress` extraction). Public conversational is a separate shell; converging them is a later cleanup, not this milestone.
 
 ## Scope
 
 ### Included
 
-- One-question-at-a-time conversational flow using the public renderer's validated form snapshot.
-- Typed navigation state for current question, forward/back direction, transient transition phase, and in-memory answer values.
-- Previous/Continue navigation with correct end-of-form behavior and policy respecting `allowBackNavigation`.
-- Question-level validation using the same pure validation contract introduced by MVP-13; prevent advancement while invalid and retain the current answer.
-- Accessible focus management and a single polite question-position announcement.
-- Restrained forward/back transitions with reduced-motion support, cleanup on rapid navigation/unmount, and no animation dependency by default.
-- Progress display consistent with `settings.showProgress` and the selected theme's progress style.
-- Responsive layout, loading/error states inherited from MVP-13, and keyboard/touch operation.
-- Unit tests for navigation and animation lifecycle state; component and Playwright coverage for progression, back navigation, validation, focus, announcements, reduced motion, and mobile behavior.
+- Pure navigation state machine (`conversational-state.ts`) with unit tests (bounds, direction, welcome offset, back-policy rejection, no skipped steps on repeated actions).
+- `PublicForm` refactor: shared RHF setup once, layout switch, classic body extracted unchanged (MVP-13 behavior preserved), conversational shell lazily loaded.
+- Conversational shell: welcome step, one question per step via registry `Controller`s, Back/Continue/Start controls, per-step validation with focus-on-error, final-step full submit to the existing thank-you state.
+- Motion transitions: directional enter/exit variants via `AnimatePresence` custom direction, inert exiting layers, `useReducedMotion` instant-swap path, `MotionConfig reducedMotion="user"` guard.
+- Focus management (step heading on success, invalid control on failure), single polite announcer, Enter-to-continue for single-line inputs.
+- Shared `FormProgress` extraction used by the public shell and authenticated preview.
+- Playwright coverage: progression, validation blocking, back-retains-answer, back-policy variant, reduced-motion context, mobile overflow, no-network/no-storage assertions.
 - README and this delivery record updated after implementation.
 
 ### Explicitly out of scope
 
-- Classic layout (MVP-15).
-- Conditional logic, branching, jump rules, hidden-question handling, or alternate endings (MVP-20).
-- Public publishing and slug lifecycle (MVP-16), submission persistence and server response creation (MVP-17), partial response storage/recovery (MVP-24), and analytics events.
-- Builder previews or builder state changes; MVP-12 owns form preview and validation tooling.
-- Full-page scroll choreography, parallax, autoplay, sound, decorative motion, custom animation selection, and arbitrary user-defined durations or CSS.
-- New animation packages, API routes, database tables, migrations, background jobs, or workspace authorization changes.
+- Classic layout refinements (MVP-15) beyond the no-behavior-change extraction in decision 1.
+- Submission endpoint/persistence and removal of the not-collecting note (MVP-17); publishing/version creation (MVP-16).
+- Conditional logic, branching, hidden questions, jump/end actions, alternate endings (MVP-20).
+- Authenticated preview redesign or convergence with the public shell.
+- GSAP, Three.js/WebGL, parallax, scroll choreography, autoplay, sound, custom user animation settings, or theme-editor changes.
+- New form settings UI for layout/progress/back-navigation (values are read from the definition only).
+- Analytics events, partial-response recovery, embeds, or API routes.
 
-## Current architecture and constraints
+## Architecture and file plan
 
-- The application remains a single Next.js App Router modular monolith.
-- MVP-13 owns the public renderer foundation, published snapshot loading boundary, question renderer registry, and shared answer validation contract. MVP-14 consumes those contracts rather than adding a second registry.
-- Keep question rendering independent of the builder. Conversational navigation may compose registry-provided respondent controls but must not import builder components or Zustand builder state.
-- Keep navigation and animation behavior in a testable feature module under the respondent-renderer domain. Pure state transitions and validation decisions must not depend on React or DOM APIs.
-- Continue to validate the public form snapshot server-side before rendering. Never expose private drafts or workspace details through public routes.
-- All respondent values are untrusted input. Client validation is for timely feedback only; MVP-17 must validate every submitted answer again on the server.
-- Use the MVP-11 theme enums and safe CSS mapping. Do not interpolate raw values from a form definition into CSS declarations, class names, or HTML.
-- Keep answers scoped to one mounted respondent session. Do not persist them in localStorage/sessionStorage, logs, URLs, analytics metadata, or builder recovery records.
-- Respect Next.js App Router and React APIs from the installed version. Keep client boundaries focused; server-load the authorized public snapshot and render client behavior only where interaction is required.
+```text
+src/features/form-renderer/
+├── conversational-state.ts          # NEW: pure step machine + steps derivation
+├── conversational-state.test.ts     # NEW: machine unit tests
+├── public-conversational-form.tsx   # NEW: shell (RHF Controllers, Motion, focus, announcer)
+├── form-progress.tsx                # NEW: shared progress (extracted from preview)
+├── public-form.tsx                  # shared useForm setup + layout switch (classic extracted)
+├── question-renderer-registry.tsx   # unchanged controls/wrapper (Motion never enters)
+└── preview-conversational.tsx       # uses shared FormProgress; otherwise unchanged
+```
+
+Boundaries that keep the future animation layer optional: controls ← sections ← layout shells ← page. Motion is imported only by `public-conversational-form.tsx`. If Motion misbehaves on the installed React/Next versions, the fallback is CSS transitions inside the same shell file — the state machine, RHF wiring, and tests stay untouched.
 
 ## Navigation and transition model
 
-Suggested states:
+Steps: `[welcome?] + questions`. The thank-you screen is **not** a machine step — the final Continue submits through the existing `handleSubmit` path and `PublicForm`'s submitted state renders thank-you (unchanged from MVP-13).
 
-- `ready`: current question accepts input.
-- `validating`: Continue is checking the current answer.
-- `transitioning-forward` / `transitioning-backward`: destination is selected and the panel animates when motion is allowed.
-- `complete`: all questions are answered sufficiently to reach the thank-you surface; no submission is implied by this state.
-
-Requirements:
-
-- Use stable question IDs for current position; do not store array indexes as durable identity across updates.
-- A successful Continue validates the current question, keeps its answer, selects the next question, and updates direction.
-- Back selects the prior visible linear question and restores its answer. Hide Back when navigation is disabled or unavailable.
-- At the final question, Continue moves to the existing thank-you presentation only after required-answer validation. Clearly state that final submission is a later milestone if the public renderer currently has no submission action.
-- During a transition, rapid repeated navigation cannot skip questions, duplicate state updates, lose answers, or leave stale outgoing content mounted. Motion is decorative: navigation outcome must not depend on receiving an animation event.
-- If reduced motion is enabled, swap immediately while retaining focus movement and the question announcement.
-- If the user changes `prefers-reduced-motion` during a mounted session, respond to the updated preference without remounting the form.
+- `next` (validated): welcome → first question; question i → i+1; last → submit.
+- `back`: previous step; welcome has none. Rejected (no-op) when `allowBackNavigation` is false or at the first step.
+- Direction derives from the action (`1` forward, `-1` back) and feeds `AnimatePresence custom` for exit/enter variants. Initial mount: no enter animation (`initial={false}` on the presence root).
+- Focus/announcement effects key off the machine's current step id, not animation events.
+- Reduced motion: no presence layer; the same machine transitions apply instantly.
 
 ## UX and accessibility
 
-- Show one question and its description, answer control, validation message, progress (when enabled), and navigation actions.
-- Keep Continue and Back visibly labeled and reachable with keyboard and touch. Disable Continue only while a real validation or navigation action is pending.
-- Handle Enter to continue only for controls where Enter does not insert text or activate a choice unintentionally. Textareas and other multiline controls retain their native Enter behavior.
-- On validation failure, do not transition; focus the invalid control and associate the message using the same accessible description/error pattern as MVP-13.
-- On successful navigation, focus the new question heading or first meaningful control; maintain predictable tab order and visible focus.
-- Announce the new position and question title once using `aria-live="polite"`. Mark decorative transition layers `aria-hidden` and ensure inactive question content is not focusable or exposed to assistive technology.
-- Honor `prefers-reduced-motion: reduce` and provide an immediate transition with no layout or content loss. Avoid flashing, zooming, large movement, or animation that can cause discomfort.
-- Keep contrast and visual styling aligned with MVP-11's accessible theme contract. Never communicate direction or validation through color alone.
+- Continue/Back/Start are visible labeled buttons, min 44px targets, reachable by keyboard; Continue disables only while a validation attempt is in flight.
+- Enter-to-continue only from single-line inputs (decision 10); all other controls keep native keyboard semantics.
+- Errors remain inline text linked via `aria-describedby` with `aria-invalid` (MVP-13 pattern), now also blocking advancement; first invalid control receives focus.
+- Exiting steps are `aria-hidden` + `inert` + `pointer-events-none` until unmounted (~180ms), so screen readers and keyboard users never see duplicates.
+- Progress exposes `progressbar` semantics plus text (`Question X of Y`), suppressed entirely when `showProgress` is false.
+- Honors live `prefers-reduced-motion` changes mid-session (hook-driven re-render, no remount).
+- Theme: snapshot colors/fonts/radius only; direction is never communicated by color alone; contrast remains the MVP-11 contract's responsibility.
 
 ## Dependencies
 
-Expected: no new packages. Reuse React, CSS/Tailwind utilities, the MVP-13 question registry and validation contract, MVP-11 theme tokens, Vitest, and Playwright. Add a motion package only after documenting a concrete accessibility or lifecycle need that the existing CSS and React stack cannot satisfy; prefer the smallest solution and verify current official documentation first.
+**Add one package: `motion`** (current stable at implementation time; imports from `motion/react`). Justification: React has no enter/exit presence model; Motion's `AnimatePresence` custom-direction variants and live `useReducedMotion` hook map exactly onto decisions 6–7. It is imported only by the conversational shell and lazy-loaded (decision 8), so classic forms and the builder pay nothing. GSAP (imperative, no presence semantics) and Three.js (WebGL overkill) are rejected for this milestone; either could still be layered later inside the shell without touching controls. No other dependencies change (React Hook Form, Zod, Drizzle stack as shipped in MVP-13).
 
 ## Testing plan
 
 ### Unit tests (Vitest)
 
-- Navigation selects the correct stable question ID in both directions and preserves in-memory answers.
-- Required and type-specific validation blocks progression without changing position; valid input advances exactly once.
-- Back navigation policy hides and rejects backward transitions when disabled.
-- End-of-form state is distinct from successful submission and reaches the existing thank-you presentation without network writes.
-- Rapid next/back actions, unmount, and animation completion/cancellation cannot skip questions, leave stale transition state, or lose answers.
-- Reduced-motion preference produces an immediate transition with the same destination, focus intent, and announcement data.
-- Progress counts and indicators are correct for zero, one, and multiple questions and follow `showProgress`.
+- Machine: initial step with/without welcome; next/back across bounds; direction values; back rejected when policy disabled or at first step; repeated next stops at last question (submit is the shell's job, not the machine's); steps derive stable question ids in definition order.
+- Existing answer-validation, schema, theme, and builder suites unchanged and green.
 
-### Component tests
+### Playwright E2E (`e2e/public-forms.spec.ts` additions)
 
-- Continue/Back accessible names, disabled/hidden states, validation association, and keyboard behavior.
-- Focus lands on the new heading/control after navigation and on the invalid control after validation failure.
-- Exactly one polite announcement occurs per successful transition; decorative/outgoing panels are hidden from the accessibility tree.
-- Reduced motion removes movement and duration while preserving state and focus behavior.
-- Theme progress styling maps only allowlisted enum values and does not inject arbitrary CSS.
+- Seeded published **conversational** form: Start → Q1 (required text) → Continue with empty answer shows inline error, stays on Q1, focus on the invalid control; fill → advance; email question invalid blocks similarly; valid advances; Back returns with the earlier answer still present; final question Continue → thank-you + not-collecting note.
+- Enter-to-continue from a single-line input advances when valid.
+- Seeded `allowBackNavigation: false` variant: no Back button on later steps.
+- `showProgress: false` variant or assert progress text updates per step (`Question 1 of N` → `Question 2 of N`) on the main seed.
+- Reduced-motion context (`reducedMotion: "reduce"`): steps swap immediately and navigation/validation still work (assert next heading visible without animation waiting).
+- Mobile viewport (390px): no horizontal overflow during steps.
+- No submission network request fires and no respondent answers appear in browser storage at any point.
+- Regression: MVP-12 preview, MVP-13 stacked public journey, builder suites all pass unchanged.
 
-### Playwright E2E
+### Required checks
 
-- Complete a multi-question conversation with forward navigation, edit a prior answer, and verify values remain present.
-- Attempt to continue with a missing required value and verify no question transition, visible validation, and focus on the invalid control.
-- Verify previous navigation respects `allowBackNavigation` and show-progress behavior.
-- Run with reduced motion emulation and verify immediate content change and working keyboard navigation.
-- Exercise narrow mobile layout and touch-sized controls; check for horizontal overflow.
-- Confirm leaving the flow makes no submission request in this milestone and no respondent answers appear in browser storage.
-- Keep MVP-13 renderer, MVP-11 theme, authentication, and existing builder E2E suites passing.
+```bash
+pnpm format:check
+pnpm typecheck
+pnpm lint
+pnpm test
+RUN_DB_INTEGRATION_TESTS=1 pnpm test
+pnpm db:check
+pnpm test:e2e
+pnpm test:browserstack   # when credentials available; otherwise report BLOCKED
+pnpm build               # confirm conversational/Motion chunking in output
+```
 
-## Required project checks
+## Acceptance criteria
 
-Use actual scripts defined in `package.json` and report results accurately:
-
-| Check | Command |
-| --- | --- |
-| Format | `pnpm format:check` |
-| TypeScript | `pnpm typecheck` |
-| Lint | `pnpm lint` |
-| Unit/integration | `pnpm test` and gated DB suite when safe |
-| Database sanity | `pnpm db:check` |
-| Local browser E2E | `pnpm test:e2e` |
-| BrowserStack Automate | `pnpm test:browserstack` / requested configured BrowserStack flow |
-| Production build | `pnpm build` |
-
-No database change or new dependency is expected. If MVP-13's renderer or validation contract cannot support this flow safely, document the interface gap and resolve it at the MVP-13 boundary before adding duplicate rendering or validation logic.
-
-## Implementation sequence
-
-1. Read `PLAN.md`, `AGENTS.md`, MVP-11 through MVP-13, and inspect the shipped public renderer, question registry, validation contract, theme contract, and installed Next.js/React docs.
-2. Define stable navigation and transition state as a pure module; add unit tests before adding animated UI.
-3. Implement the one-question conversational shell using MVP-13's renderer registry and answer validation.
-4. Add focus management, live announcements, Continue/Back policy, progress behavior, and final thank-you state.
-5. Add reduced-motion-aware directional transitions with cleanup and rapid-action guards. Verify that CSS animation completion is never required for state correctness.
-6. Connect only allowlisted theme/progress values from MVP-11; keep answer state ephemeral and out of storage.
-7. Add component and Playwright tests for accessibility, validation, navigation, reduced motion, mobile behavior, and absence of submission/persistence.
-8. Update README and this document with implementation choices, tests, and known limitations.
-9. Run configured checks, review for answer-data leakage, public/private data exposure, unsafe style handling, and motion regressions; report actual results.
+- Conversational published forms render welcome → one question at a time → thank-you, with answers retained in RHF across steps and Back navigation.
+- Continue validates the current question (shared schema) and blocks advancement accessibly; final step submits through the existing thank-you state without any network/storage writes.
+- Directional transitions animate via Motion without ever gating state, focus, or announcements; reduced-motion users get an immediate swap with identical behavior.
+- Classic-layout published forms render exactly as MVP-13 (stacked), and the authenticated preview behaves as before.
+- Motion is the only new dependency, imported only by the conversational shell and lazy-loaded; no GSAP/Three.js or other animation code exists in the app.
+- All required checks pass or are explicitly reported as BLOCKED.
 
 ## Risks and mitigations
 
-- **Motion harms accessibility:** Make motion brief and optional, honor live reduced-motion changes, and test the no-motion path as a first-class experience.
-- **Animation lifecycle causes lost navigation:** Make the selected question state authoritative; use animation events only to clean up presentation, never to commit navigation.
-- **Duplicate renderer logic:** Reuse MVP-13 registry components and answer validation; do not write per-question animation branches.
-- **Validation mismatch:** Use the shared pure answer validation rules and keep server validation in MVP-17 authoritative.
-- **Sensitive answer leakage:** Keep answers ephemeral, avoid logging payloads, and explicitly test no local storage or network submission occurs.
-- **MVP boundary overlap:** Keep builder preview in MVP-12, public renderer foundation in MVP-13, classic rendering in MVP-15, conditional logic in MVP-20, and response persistence in MVP-17.
+- **Motion/React 19 compatibility:** verify current Motion docs and the production build first; the shell isolation means a CSS-transition fallback is contained to one file.
+- **Presence duplicates in the accessibility tree:** exiting layers are `aria-hidden` + `inert`; E2E asserts single visible heading per step after advancing.
+- **RHF unmount semantics:** only the current step mounts its `Controller`; retention relies on RHF's default `shouldUnregister: false` — covered by an explicit Back-retains-answer E2E.
+- **Bundle cost:** dynamic import keeps Motion out of classic pages; build output checked for the lazy chunk.
+- **Hydration races:** shell is client-only under the existing client `PublicForm`; Submit remains hydration-gated as in MVP-13.
+- **Scope creep toward logic/settings:** navigation is strictly linear; hidden-question and settings-editor work stay in MVP-20/25.
+
+## Implementation sequence
+
+1. Re-read `PLAN.md`, `AGENTS.md`, MVP-11–13 delivery records, and the shipped renderer; verify Motion's current React API and package name via Context7.
+2. Add the `motion` dependency; confirm the existing `browserstack.yml`/build setup is unaffected.
+3. Implement the pure navigation machine + unit tests.
+4. Refactor `PublicForm`: shared RHF setup, classic body extraction, layout switch with lazy conversational shell.
+5. Implement the conversational shell: steps, Controllers, validation gating, focus/announcer, progress.
+6. Add Motion presence transitions inside the shell only, with `useReducedMotion` instant-swap path and `MotionConfig` guard; extract shared `FormProgress` and update preview to use it.
+7. Add Playwright conversational coverage (progression, validation, back policy, reduced motion, mobile, no-storage/no-network).
+8. Update README and this delivery record; run full verification including BrowserStack when available.
 
 ## Definition of done
 
-- A respondent can move linearly through a multi-question form, move backward when permitted, and retain in-memory answers.
-- Required/type validation blocks advancement accessibly and preserves current state; successful navigation focuses and announces the destination.
-- Directional transitions are restrained and non-blocking, and the reduced-motion path is immediate and fully functional.
-- Theme/progress styles use MVP-11's safe contract; no arbitrary CSS enters the page.
-- No answer submission, persistent respondent storage, conditional branching, classic layout, or builder preview is introduced.
-- Unit, component, and configured E2E checks pass or are accurately reported; documentation records final behavior and limitations.
+- Conversational published forms are fully completable step-by-step with retained answers, gated validation, accessible focus/announcements, and policy-correct Back behavior.
+- Transitions are brief, directional, and purely decorative; reduced-motion respondents get an identical immediate experience.
+- Classic public rendering and authenticated preview are behaviorally unchanged; no submission, logic, or settings scope is introduced.
+- Motion is the only new dependency and is confined to the lazy-loaded conversational shell.
+- Relevant tests pass or are accurately reported; documentation records final behavior and limitations.
 
 ## Delivery record
 
-To be completed after implementation: navigation contract, transition behavior and reduced-motion details, files changed, dependency/database status, unit and E2E results, BrowserStack build, accessibility/security findings, commits, push status, and known limitations.
+### Navigation machine
+
+`src/features/form-renderer/conversational-state.ts` derives steps (welcome when enabled, then questions by stable id) and reduces `next`/`back` actions with direction tracking, clamping, and back-policy rejection — no React/DOM dependencies, unit-tested including repeated-action clamping. The thank-you screen is not a machine step: the final Continue submits through the shared RHF `handleSubmit` path and `PublicForm`'s existing submitted state renders thank-you.
+
+### Conversational shell and Motion usage
+
+`PublicForm` now owns one RHF instance and switches shells by layout: classic keeps the MVP-13 stacked body verbatim; conversational is lazy-loaded via `next/dynamic` (`ssr: false`, shell-sized loading placeholder) from `public-conversational-form.tsx`. The shell renders one `Controller` + `QuestionSection` per step, validates via `form.trigger(questionId)` before advancing (final step runs full submit), preserves answers across unmounts (RHF default retention — Back-retains-answer is E2E-covered), supports Enter-to-continue on single-line inputs only, manages focus (step heading on success, invalid control on failure) and a single polite announcer, and respects `allowBackNavigation` in both UI and machine.
+
+Transitions use `motion` (`AnimatePresence` custom-direction variants, ~180ms opacity/±24px slide, sync mode, `initial={false}`), imported only by the conversational shell. Exiting steps are wrapped in a presence gate (`aria-hidden` + `inert` + pointer-transparent via `usePresence`) so duplicates never reach assistive technology or input. Reduced motion is honored two ways: `useReducedMotion()` swaps to a plain immediate step render (no presence layer), and `MotionConfig reducedMotion="user"` guards any stray transform animation. State transitions never wait for animation completion. A canonical-pattern fix was required during development: the `motion.div` must be the direct `AnimatePresence` child (presence gate inside it) or exits never complete — covered by the E2E progression tests.
+
+### Shared progress
+
+Progress markup/logic was extracted from the authenticated preview into `FormProgress` (`form-progress.tsx`), now used by both the public conversational shell and `PreviewConversational` (behavior unchanged; MVP-12 preview tests green).
+
+### Files changed
+
+- `package.json` / lockfile: added `motion` (only new dependency).
+- `src/features/form-renderer/conversational-state.ts` + `.test.ts` (new): pure navigation machine.
+- `src/features/form-renderer/public-conversational-form.tsx` (new): shell with RHF step validation, Motion presence, focus/announcer, Enter-to-continue.
+- `src/features/form-renderer/form-progress.tsx` (new): shared progress indicator.
+- `src/features/form-renderer/public-form.tsx`: shared form setup, layout switch, lazy conversational import.
+- `src/features/form-renderer/question-renderer-registry.tsx`: section headings are now programmatic-focus targets (`tabIndex={-1}`).
+- `src/features/form-renderer/preview-conversational.tsx`: uses shared `FormProgress`.
+- `e2e/public-forms.spec.ts`: conversational journey (validation gating + focus, Enter advance, back retention, final submit), back-policy variant, reduced-motion context.
+- `README.md`, this document.
+
+### Dependencies, database, and security
+
+One new dependency (`motion`), confined to the lazy-loaded conversational chunk; classic pages don't ship it (dynamic import). No database changes, no migrations. Answers remain in-memory in the RHF instance only — E2E asserts filled answer values never appear in browser storage; no network submission exists yet (MVP-17). Snapshot loading and validation boundaries are unchanged from MVP-13.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Format | PASS |
+| TypeScript | PASS |
+| Lint | PASS |
+| Unit tests | PASS — 129 passed, 16 DB-gated skipped |
+| DB-gated suite | PASS — 145 passed |
+| Database sanity | PASS |
+| Local Playwright | PASS — 26/26 |
+| BrowserStack Automate | Full run 24/26 — conversational journeys passed; two remote flakes (workspace-switch socket-idle, forms-list menu pre-hydration click). Focused reruns PASS for both (workspace switch, lifecycle with menu-click retry): https://automate.browserstack.com/dashboard/v2/builds/a8c1b869be490ed2dd47873f5b4fbc45e1086a11 · Full run: https://automate.browserstack.com/dashboard/v2/builds/d03a111e570ae731ef46b2ef02999ff5e1efc5e3 |
+| Production build | PASS (conversational shell code-split via dynamic import) |
+| Visual review | Playwright screenshots (welcome, question step with progress/Back/Continue) reviewed |
+
+### Known limitations
+
+- Conversational rendering is public-only; the authenticated preview keeps its simple step-through (convergence is a later cleanup).
+- Progress variants (`steps`/`minimal`) render as the same bar with different labels — refined visual variants can follow with the theme work.
+- Welcome-step progress reads "Question 0 of N" (mirrors the preview); harmless but could be relabeled later.
+- Real submission on final Continue arrives in MVP-17; until then the thank-you state carries the not-collecting note.
 
 ## Next MVP
 
-MVP-15 covers classic multi-question form rendering. It should reuse the public renderer registry, validation, theme contract, and answer semantics established by MVP-13 and MVP-14.
+MVP-15 refines the classic public layout on the same registry, RHF setup, and validation contract. MVP-16 adds publishing (creating the snapshots MVP-13/14 render); MVP-17 replaces the not-collecting thank-you state with real submission.
 
 ---
 

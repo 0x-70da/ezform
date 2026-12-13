@@ -471,7 +471,8 @@ export function QuestionSection({
       <div>
         <Heading
           id={headingId}
-          className="text-base font-semibold text-balance"
+          tabIndex={-1}
+          className="text-base font-semibold text-balance outline-none"
         >
           {question.title.trim() || "Untitled question"}
           {question.required ? (

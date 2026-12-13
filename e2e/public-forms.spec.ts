@@ -205,3 +205,198 @@ test("renders a published form, validates answers, and hides drafts", async ({
     page.getByRole("heading", { name: "This form is not available" }),
   ).toBeVisible();
 });
+
+function conversationalDefinition(unique: string, allowBack: boolean) {
+  const nameId = randomUUID();
+  const emailId = randomUUID();
+  const yesNoId = randomUUID();
+  return {
+    ids: { nameId, emailId, yesNoId },
+    definition: {
+      schemaVersion: 2,
+      settings: {
+        layout: "conversational",
+        showProgress: true,
+        allowBackNavigation: allowBack,
+      },
+      theme: CANONICAL_THEME,
+      welcomeScreen: {
+        enabled: true,
+        title: `Welcome ${unique}`,
+        description: "One question at a time.",
+      },
+      questions: [
+        {
+          id: nameId,
+          type: "SHORT_TEXT",
+          title: "Your name",
+          description: "",
+          required: true,
+          config: { placeholder: "", minLength: null, maxLength: null },
+        },
+        {
+          id: emailId,
+          type: "EMAIL",
+          title: "Email address",
+          description: "",
+          required: true,
+          config: { placeholder: "" },
+        },
+        {
+          id: yesNoId,
+          type: "YES_NO",
+          title: "Would you recommend us?",
+          description: "",
+          required: true,
+          config: {},
+        },
+      ],
+      thankYouScreen: { title: "All done", description: "" },
+    },
+  };
+}
+
+async function createAndPublish(
+  page: import("@playwright/test").Page,
+  title: string,
+  definition: Record<string, unknown>,
+): Promise<string> {
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  return publishFormWithDefinition(title, definition);
+}
+
+test("walks a conversational form with validation, back-retained answers, and enter-to-continue", async ({
+  page,
+  request,
+}) => {
+  const email = `public-convo-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  const { ids, definition } = conversationalDefinition(unique, true);
+  await registerAndVerify(page, request, email, "Convo Owner");
+  const slug = await createAndPublish(
+    page,
+    `Convo survey ${unique}`,
+    definition,
+  );
+
+  await page.goto(`/f/${slug}`);
+  await expect(
+    page.getByRole("heading", { name: `Welcome ${unique}` }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Start" }).click();
+
+  await expect(page.getByRole("heading", { name: "Your name" })).toBeVisible();
+  await expect(
+    page.getByText("Question 1 of 3", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("Your name is required.")).toBeVisible();
+  await expect(page.locator(":focus")).toHaveAttribute(
+    "id",
+    `${ids.nameId}-control`,
+  );
+
+  const nameInput = page.getByRole("textbox", { name: "Your name" });
+  await nameInput.fill("Jane");
+  await nameInput.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Email address" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Question 2 of 3", { exact: true }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("textbox", { name: "Email address" })
+    .fill("not-an-email");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page.getByText("Email address needs a valid email address."),
+  ).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Email address" })
+    .fill("jane@example.com");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Would you recommend us?" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Email address" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Email address" }),
+  ).toHaveValue("jane@example.com");
+
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Yes", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "All done" })).toBeVisible();
+  await expect(page.getByText(/not being collected yet/)).toBeVisible();
+
+  const storedValues = await page.evaluate(() => Object.values(localStorage));
+  expect(storedValues.join(" ")).not.toContain("jane@example.com");
+});
+
+test("hides Back in conversational forms when back navigation is disabled", async ({
+  page,
+  request,
+}) => {
+  const email = `public-convo-noback-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  const { definition } = conversationalDefinition(unique, false);
+  await registerAndVerify(page, request, email, "No Back Owner");
+  const slug = await createAndPublish(
+    page,
+    `No back survey ${unique}`,
+    definition,
+  );
+
+  await page.goto(`/f/${slug}`);
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("textbox", { name: "Your name" }).fill("Jane");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Email address" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Back", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("navigates conversationally with reduced motion", async ({
+  browser,
+  page,
+  request,
+}) => {
+  const email = `public-convo-reduced-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  const { definition } = conversationalDefinition(unique, true);
+  await registerAndVerify(page, request, email, "Reduced Owner");
+  const slug = await createAndPublish(
+    page,
+    `Reduced motion survey ${unique}`,
+    definition,
+  );
+
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  try {
+    const reducedPage = await context.newPage();
+    await reducedPage.goto(`/f/${slug}`);
+    await reducedPage.getByRole("button", { name: "Start" }).click();
+    await expect(
+      reducedPage.getByRole("heading", { name: "Your name" }),
+    ).toBeVisible();
+    await reducedPage.getByRole("textbox", { name: "Your name" }).fill("Jane");
+    await reducedPage.getByRole("button", { name: "Continue" }).click();
+    await expect(
+      reducedPage.getByRole("heading", { name: "Email address" }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
