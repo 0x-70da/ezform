@@ -52,9 +52,24 @@ test("creates, edits, duplicates, archives, restores, and deletes a form draft",
   await expect(
     page.getByRole("link", { name: `Contact ${unique}` }),
   ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: `Actions for Support ${unique}` })
-    .click();
+  // The actions menu is client-mounted; on slow connections the first
+  // click can land before hydration, so retry until the menu opens.
+  await expect
+    .poll(
+      async () => {
+        const open = await page
+          .getByRole("menuitem", { name: "Open builder" })
+          .count();
+        if (!open) {
+          await page
+            .getByRole("button", { name: `Actions for Support ${unique}` })
+            .click();
+        }
+        return open;
+      },
+      { timeout: 30_000, intervals: [1000] },
+    )
+    .toBeGreaterThan(0);
   await expect(
     page.getByRole("menuitem", { name: "Open builder" }),
   ).toBeVisible();
