@@ -8,11 +8,14 @@ import {
 
 type Theme = FormDefinition["theme"];
 
-export function getFormShellStyle(theme: Theme): CSSProperties {
+/**
+ * Borderless page surface for the public renderer: the form's background
+ * fills the viewport (set by the public page), so the form reads as the
+ * page itself rather than a card floating on the app background.
+ */
+export function getFormPageStyle(theme: Theme): CSSProperties {
   return {
     backgroundColor: theme.backgroundColor,
-    border: `1px solid ${theme.primaryColor}`,
-    borderRadius: getThemeBorderRadius(theme.borderRadius),
     color: theme.textColor,
     fontFamily: getThemeFontStack(theme.fontFamily),
     fontSize: getThemeFontSize(theme.fontScale),

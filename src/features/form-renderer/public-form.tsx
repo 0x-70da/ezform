@@ -10,7 +10,7 @@ import {
   type FormDefinition,
 } from "@/lib/form-definition";
 import { PublicClassicForm } from "./public-classic-form";
-import { getFormShellStyle } from "./theme-styles";
+import { getFormPageStyle } from "./theme-styles";
 
 const PublicConversationalForm = dynamic(
   () =>
@@ -72,7 +72,7 @@ export function PublicForm({
   if (submitted) {
     return (
       <div
-        style={getFormShellStyle(theme)}
+        style={getFormPageStyle(theme)}
         className="flex flex-col gap-3 p-6 sm:p-8"
       >
         <h1 className="text-2xl font-semibold text-balance">
@@ -95,7 +95,7 @@ export function PublicForm({
     return (
       <form
         noValidate
-        style={getFormShellStyle(theme)}
+        style={getFormPageStyle(theme)}
         onSubmit={(event) => event.preventDefault()}
       >
         <div className="p-6 sm:p-8">
@@ -114,7 +114,7 @@ export function PublicForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate style={getFormShellStyle(theme)}>
+    <form onSubmit={onSubmit} noValidate style={getFormPageStyle(theme)}>
       <div className="p-6 sm:p-8">
         <PublicClassicForm
           title={title}

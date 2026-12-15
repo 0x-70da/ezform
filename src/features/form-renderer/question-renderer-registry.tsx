@@ -1,4 +1,4 @@
-import type { CSSProperties, FC } from "react";
+import type { CSSProperties, FC, ReactNode } from "react";
 import { Star } from "lucide-react";
 import {
   getThemeBorderRadius,
@@ -442,6 +442,10 @@ export function QuestionControl(props: QuestionControlProps) {
  * A question section: title (with required marker), description, control,
  * and an optional inline error. Kept separate from the control so layout
  * shells (and future animation wrappers) compose sections as units.
+ *
+ * `media` is a reserved slot for future per-question media (image/GIF/
+ * video beside the question text). No definition field feeds it yet;
+ * shells pass nothing and the layout collapses to the text column alone.
  */
 export function QuestionSection({
   question,
@@ -452,6 +456,7 @@ export function QuestionSection({
   onChange,
   error,
   variant = "plain",
+  media,
 }: {
   question: QuestionDefinition;
   theme: Theme;
@@ -461,6 +466,7 @@ export function QuestionSection({
   onChange?: (value: AnswerValue) => void;
   error?: string;
   variant?: "plain" | "card";
+  media?: ReactNode;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const headingId = `${question.id}-title`;
@@ -469,45 +475,49 @@ export function QuestionSection({
     <section
       aria-labelledby={headingId}
       aria-describedby={error ? errorId : undefined}
-      className="flex flex-col gap-3"
     >
-      <div>
-        <Heading
-          id={headingId}
-          tabIndex={-1}
-          className="text-base font-semibold text-balance outline-none"
-        >
-          {question.title.trim() || "Untitled question"}
-          {question.required ? (
-            <>
-              {" "}
-              <span aria-hidden="true" className="text-destructive">
-                *
-              </span>
-              <span className="sr-only">(required)</span>
-            </>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div>
+            <Heading
+              id={headingId}
+              tabIndex={-1}
+              className="text-base font-semibold text-balance outline-none"
+            >
+              {question.title.trim() || "Untitled question"}
+              {question.required ? (
+                <>
+                  {" "}
+                  <span aria-hidden="true" className="text-destructive">
+                    *
+                  </span>
+                  <span className="sr-only">(required)</span>
+                </>
+              ) : null}
+            </Heading>
+            {question.description ? (
+              <p className="mt-1 text-sm whitespace-pre-wrap opacity-80">
+                {question.description}
+              </p>
+            ) : null}
+          </div>
+          <QuestionControl
+            question={question}
+            theme={theme}
+            mode={mode}
+            value={value}
+            onChange={onChange}
+            invalid={Boolean(error)}
+            controlId={`${question.id}-control`}
+          />
+          {error ? (
+            <p id={errorId} role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
           ) : null}
-        </Heading>
-        {question.description ? (
-          <p className="mt-1 text-sm whitespace-pre-wrap opacity-80">
-            {question.description}
-          </p>
-        ) : null}
+        </div>
+        {media ? <div className="shrink-0 sm:w-2/5">{media}</div> : null}
       </div>
-      <QuestionControl
-        question={question}
-        theme={theme}
-        mode={mode}
-        value={value}
-        onChange={onChange}
-        invalid={Boolean(error)}
-        controlId={`${question.id}-control`}
-      />
-      {error ? (
-        <p id={errorId} role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
     </section>
   );
 
