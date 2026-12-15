@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned (against the shipped MVP-13–15 public renderer on the stacked branches). This milestone adds the publishing lifecycle: creating immutable published snapshots, publishing/republishing/closing/reopening forms, and surfacing the public URL in the dashboard. It does not add response submission (MVP-17) or advanced form settings (MVP-25).
+Implemented on `feat/mvp-16-publishing` (stacked on the MVP-15 branch). Verification: format, typecheck, lint, unit tests, DB-gated suite, database check, local Playwright, and production build — results in the delivery record below. No new packages and no migrations (the MVP-13 snapshot schema carries the milestone). BrowserStack was driven through the project's SDK with credentials supplied via a private prompt (never written to the repo).
 
 ## Product outcome
 
@@ -176,9 +176,57 @@ pnpm build
 - Readiness gating, role enforcement, and transition rules are enforced once in the service and covered by integration + E2E tests.
 - No submission/settings/version-history scope is introduced; documentation records final behavior and limitations.
 
-## Delivery record
+### Transition matrix (as implemented)
 
-To be completed after implementation: final transition matrix, publish gating behavior, Publishing card behavior, files changed, dependency/database status (none expected), test/build/browser results, security findings, commits, push status, and known limitations.
+- `publish`: `DRAFT | PUBLISHED | CLOSED → PUBLISHED`, always writes a new snapshot version (`max+1` under the workspace lock); `ARCHIVED` rejected.
+- `close`: `PUBLISHED → CLOSED`; `reopen`: `CLOSED → PUBLISHED` (same snapshot).
+- `archive`: `DRAFT | PUBLISHED | CLOSED → ARCHIVED`; `restore`: `ARCHIVED → DRAFT` (offline until republished).
+- `delete`: `DRAFT | ARCHIVED` only (unchanged); cascade removes versions.
+- Draft/metadata editing is allowed in every status; only snapshots are public.
+- New `publish`/`close`/`reopen` capabilities are OWNER/ADMIN-only; `publishForm` re-validates the stored draft and runs `validateForPublishing`, aborting with `NOT_READY` (no version written) on issues.
+
+### UI behavior
+
+Form details gained a Publishing card: state line (including live version number, published date, and an *Unpublished changes* badge when the parsed draft differs from the live snapshot), copyable `/f/{slug}` URL with copy button and (while published) an Open-public-form link, readiness issue count when blocked, and capability/state-gated Publish / Publish new version / Close / Reopen actions with published/closed/reopened notices. The builder readiness panel's ready state carries the same Publish action, enabled only when the draft is clean-saved and valid. Builder and preview status guards were lifted (published/closed drafts remain editable/previewable).
+
+### Files changed
+
+- `src/server/modules/forms/forms.service.ts`: `publishForm`, generalized lifecycle transitions (close/reopen/archive-from-published), `getFormPublishState`, `NOT_READY` code, edit guards lifted.
+- `src/server/modules/forms/forms-policy.ts`: `publish`/`close`/`reopen` capabilities.
+- `src/server/modules/forms/forms.service.integration.test.ts`: publish lifecycle suite (versions, immutability, gates, transitions, roles, cascade) and the updated published-editing expectation.
+- `src/app/(dashboard)/forms/actions.ts`: publish/close/reopen Server Actions.
+- `src/app/(dashboard)/forms/[formId]/page.tsx`: Publishing card, notices, archive-from-published.
+- `src/app/(dashboard)/forms/[formId]/builder/page.tsx`, `preview/page.tsx`: status guards lifted; builder receives `canPublish`.
+- `src/features/form-builder/components/form-builder.tsx`, `publish-readiness.tsx`: gated Publish button in the ready state.
+- `src/features/forms/components/copy-public-url.tsx` (new): clipboard copy for the public URL.
+- `e2e/forms.spec.ts`: publish → isolation → republish → close → reopen journey.
+- `e2e/workspaces.spec.ts`: invited VIEWER sees no Publish action (with the owners/admins explanation).
+- `README.md`, this document.
+
+### Dependencies, database, and security
+
+No new packages, no migrations. Publishing re-authorizes membership + capability inside the workspace-locked transaction; version allocation is serialized by the same lock with the unique `(form_id, version_number)` constraint as backstop. The public loader (MVP-13) is unchanged and remains the only public data boundary; offline states return the identical generic 404.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Format | PASS |
+| TypeScript | PASS |
+| Lint | PASS |
+| Unit tests | PASS |
+| DB-gated suite | PASS (incl. new publish lifecycle tests) |
+| Database sanity | PASS |
+| Local Playwright | PASS (incl. publish lifecycle + viewer denial) |
+| BrowserStack Automate | Full run 27/29 — remote socket-idle timeouts in the dashboard workspace-switch case and a pre-hydration palette click in the publish journey; focused reruns PASS for both (publish test now retries the palette click until the editor mounts): https://automate.browserstack.com/dashboard/v2/builds/943613d398e8000e91ad4d349e2fe8e6a847590c · Full run: https://automate.browserstack.com/dashboard/v2/builds/d20593e8222cfd050eb3fb139cc2ba74785ab1b4 |
+| Production build | PASS |
+
+### Known limitations
+
+- Slug is live metadata: renaming a published form's slug moves its URL immediately (snapshot content unchanged); freed slugs can be claimed by new forms after deletion.
+- No version-history browsing or rollback UI — snapshots are write-once by convention; rollback is "edit draft + republish".
+- Restoring an archived published form lands in `DRAFT` (offline) even though an old snapshot exists; republish to go live.
+- Response collection remains unimplemented (MVP-17); published forms render the not-collecting thank-you state.
 
 ## Next MVP
 
