@@ -15,11 +15,15 @@ export function FormProgress({
   value,
   max,
   label,
+  showLabel = true,
+  thin = false,
 }: {
   theme: Theme;
   value: number;
   max: number;
   label: string;
+  showLabel?: boolean;
+  thin?: boolean;
 }) {
   const radius = getThemeBorderRadius(theme.borderRadius);
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
@@ -31,7 +35,7 @@ export function FormProgress({
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={value}
-        className="h-2 w-full overflow-hidden"
+        className={`${thin ? "h-1" : "h-2"} w-full overflow-hidden`}
         style={{
           backgroundColor: `${theme.textColor}26`,
           borderRadius: radius,
@@ -46,7 +50,7 @@ export function FormProgress({
           }}
         />
       </div>
-      <p className="text-sm opacity-80">{label}</p>
+      {showLabel ? <p className="text-sm opacity-80">{label}</p> : null}
     </div>
   );
 }
