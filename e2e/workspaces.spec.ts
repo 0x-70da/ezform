@@ -186,6 +186,14 @@ test("accepts a verified email invitation and enforces member role in the UI", a
     await expect(
       inviteePage.getByRole("button", { name: "Duplicate as draft" }),
     ).toHaveCount(0);
+    await expect(
+      inviteePage.getByRole("button", { name: "Publish form" }),
+    ).toHaveCount(0);
+    await expect(
+      inviteePage.getByText(
+        "Only workspace owners and admins can publish, close, or reopen forms.",
+      ),
+    ).toBeVisible();
     await inviteePage.goto(
       new URL(`/forms/${researchFormId}/builder`, invitationUrl).href,
     );
