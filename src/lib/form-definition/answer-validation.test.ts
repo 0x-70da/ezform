@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAnswerSchema,
+  countAnsweredQuestions,
   createEmptyFormDefinition,
   createQuestion,
   formDefinitionSchema,
@@ -239,6 +240,38 @@ describe("validateAnswers", () => {
       "UNKNOWN_QUESTION",
     ]);
     expect(result.issues[1]?.questionId).toBe("unknown-id");
+  });
+
+  it("counts answered questions with validation emptiness semantics", () => {
+    const questions = [
+      titled("SHORT_TEXT"),
+      titled("EMAIL"),
+      titled("CHECKBOXES"),
+      titled("NUMBER"),
+      titled("YES_NO"),
+    ];
+    const [text, email, checkboxes, number, yesNo] = questions;
+    const definition = definitionWith(questions);
+    expect(countAnsweredQuestions(definition, {})).toBe(0);
+    expect(
+      countAnsweredQuestions(definition, {
+        [text!.id]: "  ",
+        [email!.id]: "",
+        [checkboxes!.id]: [],
+        [number!.id]: null,
+      }),
+    ).toBe(0);
+    expect(
+      countAnsweredQuestions(definition, {
+        [text!.id]: "hi",
+        [checkboxes!.id]: ["x"],
+        [number!.id]: 0,
+        [yesNo!.id]: false,
+      }),
+    ).toBe(4);
+    expect(
+      countAnsweredQuestions(definition, { [email!.id]: "a@example.com" }),
+    ).toBe(1);
   });
 
   it("builds a zod schema that rejects invalid answers for resolvers", () => {

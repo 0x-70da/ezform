@@ -47,6 +47,10 @@ function fail(ctx: IssueSink, code: AnswerIssueCode, message: string) {
   ctx.addIssue({ code: "custom", message, params: { answerCode: code } });
 }
 
+export function isAnswerEmpty(value: unknown): boolean {
+  return isEmpty(value);
+}
+
 function isEmpty(value: unknown): boolean {
   if (value === undefined || value === null) return true;
   if (typeof value === "string") return value.trim().length === 0;
@@ -235,7 +239,7 @@ function checkQuestionAnswer(
   value: unknown,
   ctx: IssueSink,
 ) {
-  if (isEmpty(value)) {
+  if (isAnswerEmpty(value)) {
     if (question.required) {
       fail(ctx, "REQUIRED", `${labelFor(question)} is required.`);
     }
@@ -297,6 +301,20 @@ export function buildAnswerSchema(definition: FormDefinition) {
 }
 
 export type AnswerSchema = ReturnType<typeof buildAnswerSchema>;
+
+/**
+ * Counts questions with a non-empty answer, using the same emptiness
+ * semantics as validation (missing/null/blank-string/empty-array are
+ * unanswered; `false` and `0` are answered). Used for progress displays.
+ */
+export function countAnsweredQuestions(
+  definition: FormDefinition,
+  answers: Record<string, unknown>,
+): number {
+  return definition.questions.filter(
+    (question) => !isAnswerEmpty(answers[question.id]),
+  ).length;
+}
 
 function toAnswerIssueCode(value: unknown): AnswerIssueCode {
   const codes: readonly AnswerIssueCode[] = [

@@ -66,6 +66,8 @@ export {
 } from "./publish-validation";
 export {
   buildAnswerSchema,
+  countAnsweredQuestions,
+  isAnswerEmpty,
   validateAnswers,
   type AnswerIssue,
   type AnswerIssueCode,
