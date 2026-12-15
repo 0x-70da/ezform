@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned (against the shipped MVP-13/14 renderer on the stacked branches). This milestone refines the classic (all-on-one-page) public layout from the MVP-13 stacked baseline into a polished, theme-faithful respondent experience. It does not add publishing, submission persistence, sections/logic, or conversational changes.
+Implemented on `feat/mvp-15-classic` (stacked on the MVP-13/MVP-14 branches). Verification: format, typecheck, lint, unit tests (130 passed, 16 DB-gated skipped by default), DB-gated suite (146 passed), database check, local Playwright (28/28), and production build — all PASS. BrowserStack results are recorded in the delivery record below. No new packages and no database changes. BrowserStack credentials were supplied via a private prompt (never written to the repo) and the suite ran through the project's SDK.
 
 ## Product outcome
 
@@ -158,9 +158,51 @@ pnpm build
 - `countAnsweredQuestions` exists once in the shared validation module; progress semantics are unit- and E2E-covered.
 - Relevant tests pass or are accurately reported; documentation records final behavior and limitations.
 
-## Delivery record
+### Classic structure
 
-To be completed after implementation: final classic structure, progress-variant behavior, error-summary semantics, files changed, dependency/database status (none expected), test/build/browser results, accessibility/security findings, commits, push status, and known limitations.
+`PublicForm` is now a pure layout switch: shared RHF setup, hydration gate, submitted/thank-you state, and first-invalid focus live there; `public-classic-form.tsx` owns the classic shell and `public-conversational-form.tsx` is unchanged in behavior (both now consume shared helpers from `theme-styles.ts`: shell, submit, secondary-button, and card styles). Classic renders: header (title/description/required legend), sticky progress, welcome block, error summary (after failed submit), question **cards** (new `variant="card"` on `QuestionSection`, default plain so preview/conversational are untouched), and a sticky submit bar with the answered count.
+
+### Progress, summary, and counting
+
+`progressStyle` is fully honored in classic: `bar` reuses shared `FormProgress`; `minimal` renders the thin bar without its label; `steps` renders numbered pills (answered = filled primary) that scroll+focus their question. The sticky bar carries the `N of M answered` count for every variant. Counting uses the new pure `countAnsweredQuestions` in `answer-validation.ts` (same emptiness semantics as validation; `0`/`false` count as answered), also exported as `isAnswerEmpty` for per-question checks. The error summary lists invalid questions in definition order as buttons that scroll (`block: "center"`, instant under reduced motion) and focus the control; it is a labelled group, not an alert, so inline errors remain the single announcement path. It derives live from RHF errors and disappears as fields are fixed.
+
+### Files changed
+
+- `src/features/form-renderer/public-classic-form.tsx` (new): classic shell (header/legend, progress variants, summary, cards, sticky bar).
+- `src/features/form-renderer/theme-styles.ts` (new): shared shell/submit/secondary/card style helpers.
+- `src/features/form-renderer/public-form.tsx`: slimmed to shared setup + layout switch + thank-you.
+- `src/features/form-renderer/public-conversational-form.tsx`: consumes shared style helpers (no behavior change).
+- `src/features/form-renderer/question-renderer-registry.tsx`: `QuestionSection` card variant.
+- `src/features/form-renderer/form-progress.tsx`: `showLabel`/`thin` options for the minimal variant.
+- `src/lib/form-definition/answer-validation.ts` + `index.ts`: `countAnsweredQuestions`, exported `isAnswerEmpty`.
+- `src/lib/form-definition/answer-validation.test.ts`: answered-count cases.
+- `e2e/public-forms.spec.ts`: MVP-13 classic assertions scoped to inline alerts (summary now duplicates messages as buttons), new steps-progress/summary-jump/sticky-bar journey, minimal-progress variant check.
+- `README.md`, this document.
+
+### Dependencies, database, and security
+
+No new packages (Motion remains conversational-only; classic imports none of it), no schema or migration changes, no settings/definition changes. Validation still flows through the generated Zod schema; the summary and progress read only RHF state. Answers remain in-memory only; nothing is persisted or transmitted (MVP-17).
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Format | PASS |
+| TypeScript | PASS |
+| Lint | PASS |
+| Unit tests | PASS — 130 passed, 16 DB-gated skipped |
+| DB-gated suite | PASS — 146 passed |
+| Database sanity | PASS |
+| Local Playwright | PASS — 28/28 |
+| BrowserStack Automate | Full run 27/28 — classic journeys passed; the one failure was the recurring remote socket-idle timeout in the dashboard workspace-switch case, whose focused rerun passed: https://automate.browserstack.com/dashboard/v2/builds/76bb4254d090afd905948105ed642342ad925b3a · Full run: https://automate.browserstack.com/dashboard/v2/builds/4f42ec3704d46b6c5fba82da0bc49339a3072a48 |
+| Production build | PASS |
+
+### Known limitations
+
+- Progress `steps`/`minimal` variants are classic-only; conversational keeps the bar (MVP-14 behavior).
+- The authenticated preview's classic rendering stays plain (no cards/progress/summary) — convergence is a later cleanup.
+- Answered counting subscribes the classic shell to the whole form via `form.watch()`; bounded by the 200-question definition cap.
+- Real submission on Submit arrives in MVP-17; until then the thank-you state carries the not-collecting note.
 
 ## Next MVP
 
