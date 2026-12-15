@@ -11,6 +11,7 @@ import {
 import { db, pool } from "@/server/db/client";
 import {
   forms,
+  formVersions,
   user,
   workspaceMembers,
   workspaces,
@@ -18,12 +19,19 @@ import {
 } from "@/server/db/schema";
 import {
   archiveForm,
+  closeForm,
   createForm,
+  deleteForm,
   duplicateForm,
   getFormDefinition,
+  getFormPublishState,
+  publishForm,
+  reopenForm,
+  restoreForm,
   saveFormDefinition,
   type FormErrorCode,
 } from "./forms.service";
+import { getPublishedFormBySlug } from "./public-forms.service";
 
 const describeDatabase =
   process.env.RUN_DB_INTEGRATION_TESTS === "1" ? describe : describe.skip;
@@ -407,7 +415,7 @@ describeDatabase("forms definition persistence", () => {
     }
   });
 
-  it("allows archived drafts to be edited and rejects published forms", async () => {
+  it("allows drafts to be edited in archived, published, and closed statuses", async () => {
     const archived = await createFormFor(ownerId, workspaceId, "Archived edit");
     await archiveForm(ownerId, workspaceId, archived.id);
     const saved = await saveFormDefinition(editorId, workspaceId, archived.id, {
@@ -416,31 +424,32 @@ describeDatabase("forms definition persistence", () => {
     });
     expect(saved.revision).toBe(1);
 
+    // MVP-16: published/closed drafts stay editable; only snapshots are live.
     const published = await createFormFor(ownerId, workspaceId, "Published");
     await db
       .update(forms)
       .set({ status: "PUBLISHED" })
       .where(eq(forms.id, published.id));
-    await expectFormError(
-      saveFormDefinition(ownerId, workspaceId, published.id, {
-        definition: createEmptyFormDefinition(),
-        expectedRevision: 0,
-      }),
-      "INVALID_TRANSITION",
+    const publishedSave = await saveFormDefinition(
+      ownerId,
+      workspaceId,
+      published.id,
+      { definition: createEmptyFormDefinition(), expectedRevision: 0 },
     );
+    expect(publishedSave.revision).toBe(1);
 
     const closed = await createFormFor(ownerId, workspaceId, "Closed");
     await db
       .update(forms)
       .set({ status: "CLOSED" })
       .where(eq(forms.id, closed.id));
-    await expectFormError(
-      saveFormDefinition(ownerId, workspaceId, closed.id, {
-        definition: createEmptyFormDefinition(),
-        expectedRevision: 0,
-      }),
-      "INVALID_TRANSITION",
+    const closedSave = await saveFormDefinition(
+      ownerId,
+      workspaceId,
+      closed.id,
+      { definition: createEmptyFormDefinition(), expectedRevision: 0 },
     );
+    expect(closedSave.revision).toBe(1);
   });
 
   it("duplicates the definition with fresh IDs and leaves the source unchanged", async () => {
@@ -519,6 +528,180 @@ describeDatabase("forms definition persistence", () => {
         ),
       );
     expect(stored).toBeUndefined();
+  });
+
+  async function createReadyForm(title = "Publishable form") {
+    const form = await createFormFor(ownerId, workspaceId, title);
+    const { definition, revision } = await getFormDefinition(
+      ownerId,
+      workspaceId,
+      form.id,
+    );
+    await saveFormDefinition(ownerId, workspaceId, form.id, {
+      definition: {
+        ...definition,
+        questions: [{ ...createQuestion("SHORT_TEXT"), title: "Name" }],
+      },
+      expectedRevision: revision,
+    });
+    return form;
+  }
+
+  it("publishes a v1 snapshot and serves it publicly", async () => {
+    const form = await createReadyForm("Publish v1");
+    const published = await publishForm(ownerId, workspaceId, form.id);
+    expect(published.status).toBe("PUBLISHED");
+    expect(published.publishedVersionId).not.toBeNull();
+    expect(published.publishedAt).not.toBeNull();
+
+    const loaded = await getPublishedFormBySlug(form.slug);
+    expect(loaded?.versionNumber).toBe(1);
+    expect(loaded?.definition.questions[0]?.title).toBe("Name");
+
+    const state = await getFormPublishState(ownerId, workspaceId, form.id);
+    expect(state).toMatchObject({
+      status: "PUBLISHED",
+      publishedVersionNumber: 1,
+      hasUnpublishedChanges: false,
+      readiness: { ready: true, issueCount: 0 },
+    });
+  });
+
+  it("keeps snapshots immutable until republish creates v2", async () => {
+    const form = await createReadyForm("Publish immutability");
+    await publishForm(ownerId, workspaceId, form.id);
+
+    const { definition, revision } = await getFormDefinition(
+      ownerId,
+      workspaceId,
+      form.id,
+    );
+    await saveFormDefinition(ownerId, workspaceId, form.id, {
+      definition: {
+        ...definition,
+        questions: definition.questions.map((q) => ({
+          ...q,
+          title: "Edited name",
+        })),
+      },
+      expectedRevision: revision,
+    });
+
+    // Draft edits do not leak into the live snapshot.
+    expect(
+      (await getPublishedFormBySlug(form.slug))?.definition.questions[0]?.title,
+    ).toBe("Name");
+    const diverged = await getFormPublishState(ownerId, workspaceId, form.id);
+    expect(diverged.hasUnpublishedChanges).toBe(true);
+
+    await publishForm(ownerId, workspaceId, form.id);
+    expect((await getPublishedFormBySlug(form.slug))?.versionNumber).toBe(2);
+    expect(
+      (await getPublishedFormBySlug(form.slug))?.definition.questions[0]?.title,
+    ).toBe("Edited name");
+
+    const versions = await db
+      .select({
+        versionNumber: formVersions.versionNumber,
+        definition: formVersions.definition,
+      })
+      .from(formVersions)
+      .where(eq(formVersions.formId, form.id))
+      .orderBy(formVersions.versionNumber);
+    expect(versions).toHaveLength(2);
+    expect(versions[0]?.definition.questions[0]?.title).toBe("Name");
+  });
+
+  it("blocks publishing a not-ready form without creating a version", async () => {
+    const form = await createFormFor(ownerId, workspaceId, "Not ready");
+    await expectFormError(
+      publishForm(ownerId, workspaceId, form.id),
+      "NOT_READY",
+    );
+    const [versions] = await db
+      .select({ value: sql<number>`count(*)::int` })
+      .from(formVersions)
+      .where(eq(formVersions.formId, form.id));
+    const [stored] = await db
+      .select({ status: forms.status })
+      .from(forms)
+      .where(eq(forms.id, form.id));
+    expect(versions?.value).toBe(0);
+    expect(stored?.status).toBe("DRAFT");
+  });
+
+  it("closes and reopens with the same snapshot, and publishes new versions from closed", async () => {
+    const form = await createReadyForm("Close reopen");
+    await publishForm(ownerId, workspaceId, form.id);
+
+    const closed = await closeForm(ownerId, workspaceId, form.id);
+    expect(closed.status).toBe("CLOSED");
+    expect(await getPublishedFormBySlug(form.slug)).toBeNull();
+
+    const reopened = await reopenForm(ownerId, workspaceId, form.id);
+    expect(reopened.status).toBe("PUBLISHED");
+    expect((await getPublishedFormBySlug(form.slug))?.versionNumber).toBe(1);
+
+    await closeForm(ownerId, workspaceId, form.id);
+    await publishForm(ownerId, workspaceId, form.id);
+    expect((await getPublishedFormBySlug(form.slug))?.versionNumber).toBe(2);
+  });
+
+  it("archives published forms, blocks publish while archived, and restores offline", async () => {
+    const form = await createReadyForm("Archive published");
+    await publishForm(ownerId, workspaceId, form.id);
+
+    const archived = await archiveForm(ownerId, workspaceId, form.id);
+    expect(archived.status).toBe("ARCHIVED");
+    expect(await getPublishedFormBySlug(form.slug)).toBeNull();
+    await expectFormError(
+      publishForm(ownerId, workspaceId, form.id),
+      "INVALID_TRANSITION",
+    );
+
+    const restored = await restoreForm(ownerId, workspaceId, form.id);
+    expect(restored.status).toBe("DRAFT");
+    expect(await getPublishedFormBySlug(form.slug)).toBeNull();
+
+    await publishForm(ownerId, workspaceId, form.id);
+    expect((await getPublishedFormBySlug(form.slug))?.versionNumber).toBe(2);
+  });
+
+  it("enforces publish roles and workspace isolation", async () => {
+    const form = await createReadyForm("Role gated publish");
+    await expectFormError(
+      publishForm(editorId, workspaceId, form.id),
+      "FORBIDDEN",
+    );
+    await expectFormError(
+      publishForm(outsiderId, workspaceId, form.id),
+      "NOT_FOUND",
+    );
+    await publishForm(ownerId, workspaceId, form.id);
+    await expectFormError(
+      closeForm(viewerId, workspaceId, form.id),
+      "FORBIDDEN",
+    );
+    await expectFormError(
+      reopenForm(editorId, workspaceId, form.id),
+      "FORBIDDEN",
+    );
+  });
+
+  it("blocks deleting published forms until archived, then cascades versions", async () => {
+    const form = await createReadyForm("Delete published");
+    await publishForm(ownerId, workspaceId, form.id);
+    await expectFormError(
+      deleteForm(ownerId, workspaceId, form.id, "DELETE"),
+      "INVALID_TRANSITION",
+    );
+    await archiveForm(ownerId, workspaceId, form.id);
+    await deleteForm(ownerId, workspaceId, form.id, "DELETE");
+    const versions = await db
+      .select({ id: formVersions.id })
+      .from(formVersions)
+      .where(eq(formVersions.formId, form.id));
+    expect(versions).toHaveLength(0);
   });
 
   it("does not load definitions in the list projection", async () => {

@@ -8,7 +8,10 @@ export type FormCapability =
   | "duplicate"
   | "archive"
   | "restore"
-  | "delete";
+  | "delete"
+  | "publish"
+  | "close"
+  | "reopen";
 
 const capabilities: Record<WorkspaceRole, readonly FormCapability[]> = {
   OWNER: [
@@ -20,6 +23,9 @@ const capabilities: Record<WorkspaceRole, readonly FormCapability[]> = {
     "archive",
     "restore",
     "delete",
+    "publish",
+    "close",
+    "reopen",
   ],
   ADMIN: [
     "list",
@@ -30,6 +36,9 @@ const capabilities: Record<WorkspaceRole, readonly FormCapability[]> = {
     "archive",
     "restore",
     "delete",
+    "publish",
+    "close",
+    "reopen",
   ],
   EDITOR: ["list", "view", "create", "update", "duplicate"],
   VIEWER: ["list", "view"],

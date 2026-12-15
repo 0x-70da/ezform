@@ -66,7 +66,8 @@ type FormBuilderProps = {
   formId: string;
   userId: string;
   title: string;
-  status: "DRAFT" | "ARCHIVED";
+  status: "DRAFT" | "PUBLISHED" | "CLOSED" | "ARCHIVED";
+  canPublish?: boolean;
   initialDefinition: FormDefinition;
   initialRevision: number;
   editable: boolean;
@@ -88,6 +89,7 @@ export function FormBuilder({
   initialDefinition,
   initialRevision,
   editable,
+  canPublish = false,
 }: FormBuilderProps) {
   const [store] = useState(() =>
     createBuilderStore({
@@ -591,7 +593,19 @@ export function FormBuilder({
       <PublishReadinessPanel
         definition={state.definition}
         formTitle={title}
+        formId={formId}
         hasInvalidConfigDraft={hasInvalidConfigDraft}
+        canPublish={canPublish}
+        canPublishNow={
+          canPublish &&
+          !documentDirty &&
+          !hasInvalidConfigDraft &&
+          !hasInvalidThemeDraft &&
+          !isPending &&
+          state.saveStatus !== "error" &&
+          state.saveStatus !== "conflict"
+        }
+        status={status}
         onSelectQuestion={(questionId) =>
           store.getState().dispatch({ type: "select", questionId })
         }

@@ -6,11 +6,13 @@ import {
   createEmptyFormDefinition,
   InvalidFormDefinitionError,
   migrateFormDefinition,
+  validateForPublishing,
   type FormDefinition,
 } from "@/lib/form-definition";
 import { db } from "@/server/db/client";
 import {
   forms,
+  formVersions,
   workspaces,
   workspaceMembers,
   type FormStatus,
@@ -48,7 +50,8 @@ export type FormErrorCode =
   | "INVALID_TRANSITION"
   | "CONFIRMATION_REQUIRED"
   | "CONFLICT"
-  | "INVALID_DEFINITION";
+  | "INVALID_DEFINITION"
+  | "NOT_READY";
 
 export class FormError extends Error {
   constructor(
@@ -292,17 +295,14 @@ export async function saveFormDefinition(
     const [form] = await tx
       .select({
         revision: forms.definitionRevision,
-        status: forms.status,
       })
       .from(forms)
       .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
       .limit(1);
     if (!form) throw new FormError("NOT_FOUND", "Form was not found.");
-    if (form.status === "PUBLISHED" || form.status === "CLOSED")
-      throw new FormError(
-        "INVALID_TRANSITION",
-        "Published forms cannot be edited in this milestone.",
-      );
+    // Drafts stay editable in every status (including PUBLISHED/CLOSED):
+    // respondents only ever see the last published snapshot, so editing
+    // the draft cannot leak into the live form (MVP-16).
     if (form.revision !== input.expectedRevision)
       throw new FormError(
         "CONFLICT",
@@ -374,16 +374,11 @@ export async function updateForm(
       await lockWorkspace(tx, workspaceId);
       await authorize(tx, userId, workspaceId, "update");
       const [form] = await tx
-        .select({ status: forms.status })
+        .select({ id: forms.id })
         .from(forms)
         .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
         .limit(1);
       if (!form) throw new FormError("NOT_FOUND", "Form was not found.");
-      if (form.status === "PUBLISHED" || form.status === "CLOSED")
-        throw new FormError(
-          "INVALID_TRANSITION",
-          "Published forms cannot be edited in this milestone.",
-        );
       const [updated] = await tx
         .update(forms)
         .set({ ...input, updatedAt: new Date() })
@@ -438,31 +433,47 @@ export async function duplicateForm(
   );
 }
 
+type LifecycleTransition = "archive" | "restore" | "close" | "reopen";
+
+const LIFECYCLE_TRANSITIONS: Record<
+  LifecycleTransition,
+  { capability: FormCapability; from: readonly FormStatus[]; to: FormStatus }
+> = {
+  archive: {
+    capability: "archive",
+    from: ["DRAFT", "PUBLISHED", "CLOSED"],
+    to: "ARCHIVED",
+  },
+  restore: { capability: "restore", from: ["ARCHIVED"], to: "DRAFT" },
+  close: { capability: "close", from: ["PUBLISHED"], to: "CLOSED" },
+  reopen: { capability: "reopen", from: ["CLOSED"], to: "PUBLISHED" },
+};
+
 async function transitionForm(
   userId: string,
   workspaceId: string,
   formId: string,
-  action: "archive" | "restore",
+  action: LifecycleTransition,
 ) {
+  const spec = LIFECYCLE_TRANSITIONS[action];
   return db.transaction(async (tx) => {
     await lockWorkspace(tx, workspaceId);
-    await authorize(tx, userId, workspaceId, action);
+    await authorize(tx, userId, workspaceId, spec.capability);
     const [form] = await tx
       .select({ status: forms.status })
       .from(forms)
       .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
       .limit(1);
     if (!form) throw new FormError("NOT_FOUND", "Form was not found.");
-    const expected: FormStatus = action === "archive" ? "DRAFT" : "ARCHIVED";
-    if (form.status !== expected)
+    if (!spec.from.includes(form.status))
       throw new FormError(
         "INVALID_TRANSITION",
-        `Only ${expected.toLowerCase()} forms can be ${action}d.`,
+        `This form cannot ${action} from its current status.`,
       );
     const [updated] = await tx
       .update(forms)
       .set({
-        status: action === "archive" ? "ARCHIVED" : "DRAFT",
+        status: spec.to,
         updatedAt: new Date(),
       })
       .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
@@ -481,6 +492,154 @@ export const restoreForm = (
   workspaceId: string,
   formId: string,
 ) => transitionForm(userId, workspaceId, formId, "restore");
+export const closeForm = (
+  userId: string,
+  workspaceId: string,
+  formId: string,
+) => transitionForm(userId, workspaceId, formId, "close");
+export const reopenForm = (
+  userId: string,
+  workspaceId: string,
+  formId: string,
+) => transitionForm(userId, workspaceId, formId, "reopen");
+
+/**
+ * Publishes the current draft as a new immutable snapshot version and
+ * makes it live. Gated by the shared publish-readiness validator; a
+ * not-ready draft creates no version. Snapshot rows are append-only —
+ * nothing in the application updates or deletes them (cascade via form
+ * deletion excepted).
+ */
+export async function publishForm(
+  userId: string,
+  workspaceId: string,
+  formId: string,
+) {
+  return db.transaction(async (tx) => {
+    await lockWorkspace(tx, workspaceId);
+    await authorize(tx, userId, workspaceId, "publish");
+    const [form] = await tx
+      .select({
+        title: forms.title,
+        status: forms.status,
+        draftDefinition: forms.draftDefinition,
+      })
+      .from(forms)
+      .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
+      .limit(1);
+    if (!form) throw new FormError("NOT_FOUND", "Form was not found.");
+    if (form.status === "ARCHIVED")
+      throw new FormError(
+        "INVALID_TRANSITION",
+        "Archived forms cannot be published. Restore the form to drafts first.",
+      );
+
+    const definition = parseStoredFormDefinition(form.draftDefinition);
+    const readiness = validateForPublishing(definition, {
+      title: form.title,
+    });
+    if (!readiness.ready)
+      throw new FormError(
+        "NOT_READY",
+        `This form has ${readiness.issues.length} issue${readiness.issues.length === 1 ? "" : "s"} that would block publishing.`,
+      );
+
+    const [maxRow] = await tx
+      .select({
+        value: sql<number>`coalesce(max(${formVersions.versionNumber}), 0)`,
+      })
+      .from(formVersions)
+      .where(eq(formVersions.formId, formId));
+    const versionNumber = (maxRow?.value ?? 0) + 1;
+
+    const [version] = await tx
+      .insert(formVersions)
+      .values({ formId, versionNumber, definition })
+      .returning({ id: formVersions.id });
+
+    const now = new Date();
+    const [updated] = await tx
+      .update(forms)
+      .set({
+        status: "PUBLISHED",
+        publishedVersionId: version!.id,
+        publishedAt: now,
+        updatedAt: now,
+      })
+      .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
+      .returning();
+    return updated!;
+  });
+}
+
+export type FormPublishState = {
+  status: FormStatus;
+  publishedVersionId: string | null;
+  publishedVersionNumber: number | null;
+  publishedAt: Date | null;
+  hasUnpublishedChanges: boolean;
+  readiness: { ready: boolean; issueCount: number };
+};
+
+/**
+ * Authorized read of a form's publishing state for the dashboard:
+ * live snapshot version, whether the draft diverges from it, and the
+ * current readiness result. Throws INVALID_DEFINITION when the stored
+ * draft cannot be parsed (callers render the unavailable state).
+ */
+export async function getFormPublishState(
+  userId: string,
+  workspaceId: string,
+  formId: string,
+): Promise<FormPublishState> {
+  await authorize(db, userId, workspaceId, "view");
+  const [form] = await db
+    .select({
+      title: forms.title,
+      status: forms.status,
+      draftDefinition: forms.draftDefinition,
+      publishedVersionId: forms.publishedVersionId,
+      publishedAt: forms.publishedAt,
+    })
+    .from(forms)
+    .where(and(eq(forms.id, formId), eq(forms.workspaceId, workspaceId)))
+    .limit(1);
+  if (!form) throw new FormError("NOT_FOUND", "Form was not found.");
+
+  const definition = parseStoredFormDefinition(form.draftDefinition);
+  const readiness = validateForPublishing(definition, { title: form.title });
+
+  let snapshot: FormDefinition | null = null;
+  let versionNumber: number | null = null;
+  let versionPublishedAt: Date | null = null;
+  if (form.publishedVersionId) {
+    const [version] = await db
+      .select({
+        definition: formVersions.definition,
+        versionNumber: formVersions.versionNumber,
+        publishedAt: formVersions.publishedAt,
+      })
+      .from(formVersions)
+      .where(eq(formVersions.id, form.publishedVersionId))
+      .limit(1);
+    if (version) {
+      snapshot = parseStoredFormDefinition(version.definition);
+      versionNumber = version.versionNumber;
+      versionPublishedAt = version.publishedAt;
+    }
+  }
+
+  return {
+    status: form.status,
+    publishedVersionId: snapshot ? form.publishedVersionId : null,
+    publishedVersionNumber: versionNumber,
+    publishedAt: versionPublishedAt ?? form.publishedAt,
+    hasUnpublishedChanges: snapshot
+      ? JSON.stringify(definition) !== JSON.stringify(snapshot)
+      : false,
+    readiness: { ready: readiness.ready, issueCount: readiness.issues.length },
+  };
+}
 
 export async function deleteForm(
   userId: string,
@@ -505,7 +664,7 @@ export async function deleteForm(
     if (form.status === "PUBLISHED" || form.status === "CLOSED")
       throw new FormError(
         "INVALID_TRANSITION",
-        "Published forms cannot be deleted in this milestone.",
+        "Archive the form before deleting it.",
       );
     await tx
       .delete(forms)

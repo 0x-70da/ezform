@@ -906,6 +906,109 @@ test("asks before leaving the builder with unsaved changes", async ({
   await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+$/);
 });
 
+test("publishes, isolates draft edits, republishes, closes, and reopens a form", async ({
+  page,
+  request,
+}) => {
+  const email = `form-publish-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  const title = `Publish flow ${unique}`;
+  await registerAndVerify(page, request, email, "Publish Owner");
+  await page.goto("/forms");
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.getByRole("link", { name: "Open builder" }).click();
+  await expect(page).toHaveURL(/\/forms\/[0-9a-f-]+\/builder$/, {
+    timeout: 60_000,
+  });
+  // The palette button is client-mounted; retry the click until the
+  // editor appears (slow remote hydration can swallow the first click).
+  await expect
+    .poll(
+      async () => {
+        const count = await page.getByLabel("Question title").count();
+        if (!count) {
+          await page.getByRole("button", { name: /Short text/ }).click();
+        }
+        return count;
+      },
+      { timeout: 30_000, intervals: [1000] },
+    )
+    .toBeGreaterThan(0);
+  await page.getByLabel("Question title").fill(`Original question ${unique}`);
+  await saveBuilder(page);
+
+  const formId = page.url().match(/\/forms\/([0-9a-f-]+)\/builder$/)?.[1];
+  if (!formId) throw new Error("Builder route did not include its form id.");
+  await page.getByRole("link", { name: "Form details" }).click();
+  await expect(page.getByText("Publishing", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Publish form" }).click();
+  await expect(
+    page.getByText("Form published. It is now live at the public URL below."),
+  ).toBeVisible();
+  await expect(page.getByText(/Published · v1/)).toBeVisible();
+
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  let slug: string;
+  try {
+    const [row] = (
+      await pool.query<{ slug: string }>(
+        'SELECT "slug" FROM "forms" WHERE "id" = $1::uuid',
+        [formId],
+      )
+    ).rows;
+    slug = row!.slug;
+  } finally {
+    await pool.end();
+  }
+
+  await page.goto(`/f/${slug}`);
+  await expect(
+    page.getByRole("heading", { name: `Original question ${unique}` }),
+  ).toBeVisible();
+
+  // Draft edits stay private until republished.
+  await page.goto(`/forms/${formId}/builder`);
+  await page.getByLabel("Question title").fill(`Updated question ${unique}`);
+  await saveBuilder(page);
+  await page.goto(`/f/${slug}`);
+  await expect(
+    page.getByRole("heading", { name: `Original question ${unique}` }),
+  ).toBeVisible();
+  await page.goto(`/forms/${formId}`);
+  await expect(page.getByText("Unpublished changes")).toBeVisible();
+  await page.getByRole("button", { name: "Publish new version" }).click();
+  await expect(
+    page.getByText("Form published. It is now live at the public URL below."),
+  ).toBeVisible();
+  await page.goto(`/f/${slug}`);
+  await expect(
+    page.getByRole("heading", { name: `Updated question ${unique}` }),
+  ).toBeVisible();
+
+  // Close takes the public page offline; reopen brings the same snapshot back.
+  await page.goto(`/forms/${formId}`);
+  await page.getByRole("button", { name: "Close form" }).click();
+  await expect(
+    page.getByText("Form closed. Its public page is offline."),
+  ).toBeVisible();
+  await page.goto(`/f/${slug}`);
+  await expect(
+    page.getByRole("heading", { name: "This form is not available" }),
+  ).toBeVisible();
+
+  await page.goto(`/forms/${formId}`);
+  await page.getByRole("button", { name: "Reopen form" }).click();
+  await expect(
+    page.getByText("Form reopened. It is live again at the public URL below."),
+  ).toBeVisible();
+  await page.goto(`/f/${slug}`);
+  await expect(
+    page.getByRole("heading", { name: `Updated question ${unique}` }),
+  ).toBeVisible();
+});
+
 test("keeps form access workspace-scoped and blocks workspace deletion", async ({
   page,
   request,

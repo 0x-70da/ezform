@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { publishFormAction } from "@/app/(dashboard)/forms/actions";
 import {
   Card,
   CardContent,
@@ -15,19 +16,26 @@ import {
 interface PublishReadinessPanelProps {
   definition: FormDefinition;
   formTitle: string;
+  formId: string;
   hasInvalidConfigDraft: boolean;
+  canPublish: boolean;
+  canPublishNow: boolean;
+  status: "DRAFT" | "PUBLISHED" | "CLOSED" | "ARCHIVED";
   onSelectQuestion: (questionId: string) => void;
 }
 
 /**
- * Live publish-readiness summary for the current builder definition. This
- * mirrors the preview page's server-side check; publishing itself (MVP-16)
- * will reuse the same pure validation.
+ * Live publish-readiness summary for the current builder definition. Uses
+ * the same pure validation as the server-side publish gate (MVP-16).
  */
 export function PublishReadinessPanel({
   definition,
   formTitle,
+  formId,
   hasInvalidConfigDraft,
+  canPublish,
+  canPublishNow,
+  status,
   onSelectQuestion,
 }: PublishReadinessPanelProps) {
   const readiness = validateForPublishing(definition, { title: formTitle });
@@ -48,10 +56,45 @@ export function PublishReadinessPanel({
       </CardHeader>
       <CardContent>
         {ready ? (
-          <p role="status" className="flex items-center gap-2 text-sm">
-            <CheckCircle aria-hidden="true" className="shrink-0 text-primary" />
-            No validation issues found. Publishing arrives in a later milestone.
-          </p>
+          <div className="grid gap-3">
+            <p role="status" className="flex items-center gap-2 text-sm">
+              <CheckCircle
+                aria-hidden="true"
+                className="shrink-0 text-primary"
+              />
+              No validation issues found.
+            </p>
+            {canPublish ? (
+              <form
+                action={publishFormAction}
+                className="flex flex-wrap items-center gap-3"
+              >
+                <input type="hidden" name="formId" value={formId} />
+                <Button
+                  type="submit"
+                  disabled={!canPublishNow}
+                  title={
+                    canPublishNow
+                      ? undefined
+                      : "Save your changes before publishing"
+                  }
+                >
+                  {status === "PUBLISHED"
+                    ? "Publish new version"
+                    : "Publish form"}
+                </Button>
+                {!canPublishNow ? (
+                  <span className="text-sm text-muted-foreground">
+                    Save your changes first — publishing uses the saved draft.
+                  </span>
+                ) : null}
+              </form>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Only workspace owners and admins can publish this form.
+              </p>
+            )}
+          </div>
         ) : (
           <ul className="grid gap-2">
             {hasInvalidConfigDraft ? (
