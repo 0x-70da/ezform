@@ -171,25 +171,35 @@ export function PublicClassicForm({
         </section>
       ) : null}
 
-      <div className="flex flex-col gap-6">
-        {definition.questions.map((question) => (
-          <Controller
+      <div className="flex flex-col">
+        {definition.questions.map((question, index) => (
+          <div
             key={question.id}
-            name={question.id}
-            control={control}
-            render={({ field }) => (
-              <QuestionSection
-                question={question}
-                theme={theme}
-                headingLevel={2}
-                mode="interactive"
-                variant="card"
-                value={field.value}
-                onChange={field.onChange}
-                error={errors[question.id]?.message}
-              />
-            )}
-          />
+            className={
+              index < definition.questions.length - 1
+                ? "border-b py-8 first:pt-0 last:pb-0"
+                : "py-8 first:pt-0 last:pb-0"
+            }
+            style={{
+              borderColor: `${theme.textColor}1a`,
+            }}
+          >
+            <Controller
+              name={question.id}
+              control={control}
+              render={({ field }) => (
+                <QuestionSection
+                  question={question}
+                  theme={theme}
+                  headingLevel={2}
+                  mode="interactive"
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={errors[question.id]?.message}
+                />
+              )}
+            />
+          </div>
         ))}
       </div>
 
