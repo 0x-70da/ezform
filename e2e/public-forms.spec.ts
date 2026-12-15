@@ -164,16 +164,25 @@ test("renders a published form, validates answers, and hides drafts", async ({
   ).toBe(true);
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  // Invalid submit: inline errors per question.
+  // Invalid submit: inline errors per question plus an error summary.
   await page
     .getByRole("textbox", { name: "Email address" })
     .fill("not-an-email");
   await page.getByRole("button", { name: "Submit", exact: true }).click();
-  await expect(page.getByText("Your name is required.")).toBeVisible();
   await expect(
-    page.getByText("Email address needs a valid email address."),
+    page.getByRole("heading", { name: "Please fix 4 errors" }),
   ).toBeVisible();
-  await expect(page.getByText("Pick a plan is required.")).toBeVisible();
+  await expect(
+    page.locator('[role="alert"]', { hasText: "Your name is required." }),
+  ).toBeVisible();
+  await expect(
+    page.locator('[role="alert"]', {
+      hasText: "Email address needs a valid email address.",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.locator('[role="alert"]', { hasText: "Pick a plan is required." }),
+  ).toBeVisible();
 
   // Valid submit reaches the thank-you screen (nothing is collected yet).
   await page.getByRole("textbox", { name: "Your name" }).fill("Jane");
@@ -399,4 +408,142 @@ test("navigates conversationally with reduced motion", async ({
   } finally {
     await context.close();
   }
+});
+
+function classicDefinition(
+  unique: string,
+  progressStyle: "bar" | "steps" | "minimal",
+) {
+  const nameId = randomUUID();
+  const emailId = randomUUID();
+  const ratingId = randomUUID();
+  return {
+    ids: { nameId, emailId, ratingId },
+    definition: {
+      schemaVersion: 2,
+      settings: {
+        layout: "classic",
+        showProgress: true,
+        allowBackNavigation: true,
+      },
+      theme: { ...CANONICAL_THEME, progressStyle },
+      welcomeScreen: { enabled: false, title: "", description: "" },
+      questions: [
+        {
+          id: nameId,
+          type: "SHORT_TEXT",
+          title: "Your name",
+          description: "",
+          required: true,
+          config: { placeholder: "", minLength: null, maxLength: null },
+        },
+        {
+          id: emailId,
+          type: "EMAIL",
+          title: "Email address",
+          description: "",
+          required: true,
+          config: { placeholder: "" },
+        },
+        {
+          id: ratingId,
+          type: "RATING",
+          title: "Rate us",
+          description: "",
+          required: false,
+          config: { scale: 5, style: "numbers" },
+        },
+      ],
+      thankYouScreen: { title: "Classic done", description: "" },
+    },
+  };
+}
+
+test("refines the classic form with steps progress, error summary jumps, and a sticky submit bar", async ({
+  page,
+  request,
+}) => {
+  const email = `public-classic-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  const { ids, definition } = classicDefinition(unique, "steps");
+  await registerAndVerify(page, request, email, "Classic Owner");
+  const slug = await createAndPublish(
+    page,
+    `Classic survey ${unique}`,
+    definition,
+  );
+
+  await page.goto(`/f/${slug}`);
+  await expect(page.getByText("* Required")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Go to question 1: Your name$/ }),
+  ).toBeVisible();
+  await expect(page.getByText("0 of 3 answered")).toBeVisible();
+
+  // Error summary jumps to the invalid control.
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Please fix 2 errors" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Email address is required." })
+    .click();
+  await expect(page.locator(":focus")).toHaveAttribute(
+    "id",
+    `${ids.emailId}-control`,
+  );
+
+  // Answering updates steps pills and the sticky-bar count.
+  await page.getByRole("textbox", { name: "Your name" }).fill("Jane");
+  await expect(
+    page.getByRole("button", {
+      name: /Go to question 1: Your name \(answered\)/,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("1 of 3 answered")).toBeVisible();
+
+  // Steps pill jumps to a later question.
+  await page
+    .getByRole("button", { name: /Go to question 3: Rate us$/ })
+    .click();
+  await expect(page.locator(":focus")).toHaveAttribute(
+    "id",
+    `${ids.ratingId}-control`,
+  );
+
+  // Submit stays reachable while scrolled (sticky bar).
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page
+    .getByRole("textbox", { name: "Email address" })
+    .fill("jane@example.com");
+  await page.evaluate(() => window.scrollTo(0, 250));
+  await expect(
+    page.getByRole("button", { name: "Submit", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Classic done" }),
+  ).toBeVisible();
+});
+
+test("renders minimal classic progress without the answered label", async ({
+  page,
+  request,
+}) => {
+  const email = `public-classic-min-${randomUUID()}@example.test`;
+  const unique = randomUUID().slice(0, 8);
+  const { definition } = classicDefinition(unique, "minimal");
+  await registerAndVerify(page, request, email, "Minimal Owner");
+  const slug = await createAndPublish(
+    page,
+    `Minimal survey ${unique}`,
+    definition,
+  );
+
+  await page.goto(`/f/${slug}`);
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  // The thin bar carries no visible count label of its own; the sticky
+  // bar still reports progress when showProgress is on.
+  await expect(page.getByText("0 of 3 answered")).toBeVisible();
 });
