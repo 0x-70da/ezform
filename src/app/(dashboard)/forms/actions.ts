@@ -6,10 +6,13 @@ import { requireSession } from "@/server/auth/session";
 import { getWorkspaceContext } from "@/server/modules/workspaces/workspace-context";
 import {
   archiveForm,
+  closeForm,
   createForm,
   deleteForm,
   duplicateForm,
   FormError,
+  publishForm,
+  reopenForm,
   restoreForm,
   saveFormDefinition,
   updateForm,
@@ -117,6 +120,48 @@ async function runLifecycle(
   } catch (error) {
     errorCode(error);
   }
+}
+
+async function runPublishLifecycle(
+  data: FormData,
+  action: "publish" | "close" | "reopen",
+) {
+  const session = await requireSession();
+  const { active } = await getWorkspaceContext(session.user.id);
+  const rawId = value(data, "formId");
+  const id = formIdSchema.safeParse(rawId);
+  if (!id.success)
+    redirect(`/forms/${encodeURIComponent(rawId)}?error=invalid_input`);
+  try {
+    if (action === "publish")
+      await publishForm(session.user.id, active.id, id.data);
+    else if (action === "close")
+      await closeForm(session.user.id, active.id, id.data);
+    else await reopenForm(session.user.id, active.id, id.data);
+    revalidatePath("/forms");
+    revalidatePath(`/forms/${id.data}`);
+    const notice =
+      action === "publish"
+        ? "published"
+        : action === "close"
+          ? "closed"
+          : "reopened";
+    redirect(`/forms/${id.data}?notice=${notice}`);
+  } catch (error) {
+    if (error instanceof FormError)
+      redirect(`/forms/${id.data}?error=${error.code.toLowerCase()}`);
+    throw error;
+  }
+}
+
+export async function publishFormAction(data: FormData) {
+  return runPublishLifecycle(data, "publish");
+}
+export async function closeFormAction(data: FormData) {
+  return runPublishLifecycle(data, "close");
+}
+export async function reopenFormAction(data: FormData) {
+  return runPublishLifecycle(data, "reopen");
 }
 
 export async function archiveFormAction(data: FormData) {

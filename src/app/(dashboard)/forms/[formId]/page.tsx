@@ -16,7 +16,10 @@ import {
   FormError,
   getForm,
   getFormDefinition,
+  getFormPublishState,
+  type FormPublishState,
 } from "@/server/modules/forms/forms.service";
+import { CopyPublicUrl } from "@/features/forms/components/copy-public-url";
 import { formIdSchema } from "@/server/modules/forms/forms.schemas";
 import {
   FormStructure,
@@ -24,8 +27,11 @@ import {
 } from "@/features/forms/components/form-structure";
 import {
   archiveFormAction,
+  closeFormAction,
   deleteFormAction,
   duplicateFormAction,
+  publishFormAction,
+  reopenFormAction,
   restoreFormAction,
   updateFormAction,
 } from "../actions";
@@ -76,17 +82,42 @@ export default async function FormPage({
       throw error;
     }
   }
-  const editable =
-    canManageForm(active.role, "update") &&
-    (form.status === "DRAFT" || form.status === "ARCHIVED");
+  let publishState: FormPublishState | null = null;
+  try {
+    publishState = await getFormPublishState(
+      session.user.id,
+      active.id,
+      id.data,
+    );
+  } catch (error) {
+    if (error instanceof FormError) {
+      if (error.code === "NOT_FOUND" || error.code === "FORBIDDEN") notFound();
+      if (error.code !== "INVALID_DEFINITION") throw error;
+    } else {
+      throw error;
+    }
+  }
+  const editable = canManageForm(active.role, "update");
   const canArchive =
-    canManageForm(active.role, "archive") && form.status === "DRAFT";
+    canManageForm(active.role, "archive") &&
+    (form.status === "DRAFT" ||
+      form.status === "PUBLISHED" ||
+      form.status === "CLOSED");
   const canRestore =
     canManageForm(active.role, "restore") && form.status === "ARCHIVED";
   const canDelete =
     canManageForm(active.role, "delete") &&
     form.status !== "PUBLISHED" &&
     form.status !== "CLOSED";
+  const canPublish = canManageForm(active.role, "publish");
+  const canClose = canManageForm(active.role, "close");
+  const canReopen = canManageForm(active.role, "reopen");
+  const publishReady = publishState?.readiness.ready ?? false;
+  const noticeMessages: Record<string, string> = {
+    published: "Form published. It is now live at the public URL below.",
+    closed: "Form closed. Its public page is offline.",
+    reopened: "Form reopened. It is live again at the public URL below.",
+  };
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <Link
@@ -132,6 +163,13 @@ export default async function FormPage({
         >
           Form details saved.
         </p>
+      ) : query.notice && noticeMessages[query.notice] ? (
+        <p
+          role="status"
+          className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"
+        >
+          {noticeMessages[query.notice]}
+        </p>
       ) : null}
       {query.error ? (
         <p
@@ -140,15 +178,17 @@ export default async function FormPage({
         >
           {query.error === "slug_taken"
             ? "That slug is already in use."
-            : "The action could not be completed. Check your access and try again."}
+            : query.error === "not_ready"
+              ? "This form has validation issues that would block publishing. Fix them in the builder, save, and try again."
+              : "The action could not be completed. Check your access and try again."}
         </p>
       ) : null}
       <Card>
         <CardHeader>
           <CardTitle>Form details</CardTitle>
           <CardDescription>
-            The structure is stored as a validated draft definition. Editing the
-            structure in the UI arrives in a later milestone.
+            The structure is stored as a validated draft definition. Edit
+            questions in the builder.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -213,6 +253,134 @@ export default async function FormPage({
         </CardContent>
       </Card>
       <FormStructure {...structure} />
+      <Card>
+        <CardHeader>
+          <CardTitle>Publishing</CardTitle>
+          <CardDescription>
+            Respondents only see published snapshots. Draft edits stay private
+            until you publish again.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {publishState ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {form.status === "DRAFT" ? (
+                  <span>Draft — not published yet.</span>
+                ) : form.status === "PUBLISHED" ? (
+                  <>
+                    <span>
+                      Published
+                      {publishState.publishedVersionNumber
+                        ? ` · v${publishState.publishedVersionNumber}`
+                        : ""}
+                      {publishState.publishedAt
+                        ? ` · ${publishState.publishedAt.toLocaleDateString()}`
+                        : ""}
+                    </span>
+                    {publishState.hasUnpublishedChanges ? (
+                      <Badge variant="secondary">Unpublished changes</Badge>
+                    ) : null}
+                  </>
+                ) : form.status === "CLOSED" ? (
+                  <span>
+                    Closed
+                    {publishState.publishedVersionNumber
+                      ? ` · last published as v${publishState.publishedVersionNumber}`
+                      : ""}
+                    .
+                  </span>
+                ) : (
+                  <span>
+                    Archived
+                    {publishState.publishedVersionNumber
+                      ? ` · last published as v${publishState.publishedVersionNumber}`
+                      : ""}
+                    . Restore to drafts to publish again.
+                  </span>
+                )}
+              </div>
+              {publishState.publishedVersionId ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="rounded-md bg-muted px-2 py-1 font-mono text-sm break-all">
+                    /f/{form.slug}
+                  </code>
+                  <CopyPublicUrl path={`/f/${form.slug}`} />
+                  {form.status === "PUBLISHED" ? (
+                    <Link
+                      href={`/f/${form.slug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "sm",
+                      })}
+                    >
+                      Open public form
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+              {!publishState.readiness.ready ? (
+                <p className="text-sm text-muted-foreground">
+                  {publishState.readiness.issueCount}{" "}
+                  {publishState.readiness.issueCount === 1
+                    ? "issue would"
+                    : "issues would"}{" "}
+                  block publishing. Fix them in the builder and save.
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Publishing state is unavailable because this form&apos;s structure
+              could not be validated.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            {canPublish && form.status !== "ARCHIVED" ? (
+              <form action={publishFormAction}>
+                <input type="hidden" name="formId" value={form.id} />
+                <Button
+                  type="submit"
+                  disabled={!publishReady}
+                  title={
+                    publishReady
+                      ? undefined
+                      : "Fix the validation issues above before publishing"
+                  }
+                >
+                  {form.status === "PUBLISHED"
+                    ? "Publish new version"
+                    : "Publish form"}
+                </Button>
+              </form>
+            ) : null}
+            {canClose && form.status === "PUBLISHED" ? (
+              <form action={closeFormAction}>
+                <input type="hidden" name="formId" value={form.id} />
+                <Button type="submit" variant="outline">
+                  Close form
+                </Button>
+              </form>
+            ) : null}
+            {canReopen && form.status === "CLOSED" ? (
+              <form action={reopenFormAction}>
+                <input type="hidden" name="formId" value={form.id} />
+                <Button type="submit" variant="outline">
+                  Reopen form
+                </Button>
+              </form>
+            ) : null}
+          </div>
+          {!canPublish ? (
+            <p className="text-sm text-muted-foreground">
+              Only workspace owners and admins can publish, close, or reopen
+              forms.
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Lifecycle</CardTitle>

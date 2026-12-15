@@ -41,7 +41,7 @@ export default async function FormBuilderPage({
     throw error;
   }
 
-  if (form.status !== "DRAFT" && form.status !== "ARCHIVED") notFound();
+  // Drafts stay editable in every status; respondents only see snapshots.
 
   try {
     const stored = await getFormDefinition(
@@ -59,6 +59,7 @@ export default async function FormBuilderPage({
         initialDefinition={stored.definition}
         initialRevision={stored.revision}
         editable={canManageForm(active.role, "update")}
+        canPublish={canManageForm(active.role, "publish")}
       />
     );
   } catch (error) {

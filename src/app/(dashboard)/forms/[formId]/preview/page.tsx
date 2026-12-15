@@ -43,7 +43,8 @@ export default async function FormPreviewPage({
     throw error;
   }
 
-  if (form.status !== "DRAFT" && form.status !== "ARCHIVED") notFound();
+  // Preview shows the saved draft in every status (publishing never
+  // changes what the draft preview renders).
 
   const backLink = (
     <Link
