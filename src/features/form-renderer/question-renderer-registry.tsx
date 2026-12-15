@@ -7,6 +7,7 @@ import {
   type QuestionDefinition,
   type QuestionType,
 } from "@/lib/form-definition";
+import { getCardStyle } from "./theme-styles";
 
 type Theme = FormDefinition["theme"];
 
@@ -450,6 +451,7 @@ export function QuestionSection({
   value,
   onChange,
   error,
+  variant = "plain",
 }: {
   question: QuestionDefinition;
   theme: Theme;
@@ -458,11 +460,12 @@ export function QuestionSection({
   value?: AnswerValue | undefined;
   onChange?: (value: AnswerValue) => void;
   error?: string;
+  variant?: "plain" | "card";
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const headingId = `${question.id}-title`;
   const errorId = `${question.id}-error`;
-  return (
+  const section = (
     <section
       aria-labelledby={headingId}
       aria-describedby={error ? errorId : undefined}
@@ -507,6 +510,15 @@ export function QuestionSection({
       ) : null}
     </section>
   );
+
+  if (variant === "card") {
+    return (
+      <div style={getCardStyle(theme)} className="p-5">
+        {section}
+      </div>
+    );
+  }
+  return section;
 }
 
 /** Read-only preview section (MVP-12 behavior preserved). */

@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -22,11 +21,8 @@ import {
   useReducedMotion,
   type Variants,
 } from "motion/react";
-import {
-  getThemeBorderRadius,
-  type FormAnswers,
-  type FormDefinition,
-} from "@/lib/form-definition";
+import { type FormAnswers, type FormDefinition } from "@/lib/form-definition";
+import { getSecondaryButtonStyle, getSubmitButtonStyle } from "./theme-styles";
 import {
   createConversationalState,
   getConversationalSteps,
@@ -36,8 +32,6 @@ import {
 } from "./conversational-state";
 import { FormProgress } from "./form-progress";
 import { QuestionSection } from "./question-renderer-registry";
-
-type Theme = FormDefinition["theme"];
 
 const stepVariants: Variants = {
   enter: (direction: number) => ({ opacity: 0, x: direction >= 0 ? 24 : -24 }),
@@ -61,38 +55,6 @@ function PresenceGate({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
-}
-
-function primaryButtonStyle(theme: Theme): CSSProperties {
-  return {
-    backgroundColor: theme.primaryColor,
-    border: `1px solid ${theme.primaryColor}`,
-    borderRadius:
-      theme.buttonStyle === "pill"
-        ? "9999px"
-        : getThemeBorderRadius(theme.borderRadius),
-    color: theme.backgroundColor,
-    fontFamily: "inherit",
-    fontSize: "inherit",
-    fontWeight: 600,
-    padding: "0.625rem 1.5rem",
-  };
-}
-
-function secondaryButtonStyle(theme: Theme): CSSProperties {
-  return {
-    backgroundColor: "transparent",
-    border: `1px solid ${theme.primaryColor}`,
-    borderRadius:
-      theme.buttonStyle === "pill"
-        ? "9999px"
-        : getThemeBorderRadius(theme.borderRadius),
-    color: theme.primaryColor,
-    fontFamily: "inherit",
-    fontSize: "inherit",
-    fontWeight: 600,
-    padding: "0.625rem 1.5rem",
-  };
 }
 
 const SINGLE_LINE_INPUT_TYPES = new Set([
@@ -298,7 +260,7 @@ export function PublicConversationalForm({
           {definition.settings.allowBackNavigation && machine.stepIndex > 0 ? (
             <button
               type="button"
-              style={secondaryButtonStyle(theme)}
+              style={getSecondaryButtonStyle(theme)}
               className="cursor-pointer"
               onClick={goBack}
             >
@@ -309,7 +271,7 @@ export function PublicConversationalForm({
           )}
           <button
             type="button"
-            style={primaryButtonStyle(theme)}
+            style={getSubmitButtonStyle(theme)}
             className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
             disabled={!hydrated || advancing}
             onClick={() => void advance()}
